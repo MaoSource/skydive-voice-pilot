@@ -7,3 +7,16 @@ uint64_t skydive_launch_begin(uint32_t target);
 int32_t skydive_launch_poll(uint64_t request, bool clear);
 bool skydive_launch_available(void);
 int32_t skydive_launch_ms(uint64_t request, bool service);
+
+// Drive the CarPlay display instead of the phone's. Status is one while CarPlay
+// images arrive, zero while waiting and negative when it isn't connected.
+void skydive_carplay_select(bool on);
+int32_t skydive_carplay_status(void);
+
+// Puts text on the phone's clipboard, then returns the original after Command-V.
+// Poll gives zero while pending, one when ready to paste, two once restored and
+// a negative number on failure.
+uint64_t skydive_paste_begin(const uint8_t *bytes, uintptr_t count);
+int32_t skydive_paste_poll(uint64_t request);
+void skydive_paste_finish(uint64_t request, bool sent);
+bool skydive_paste_available(void);

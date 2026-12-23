@@ -1,9 +1,11 @@
 name: CellUseDemo
 options:
+  developmentLanguage: en
   deploymentTarget:
     iOS: "27.0"
 settings:
   base:
+    SWIFT_EMIT_LOC_STRINGS: YES
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     IPHONEOS_DEPLOYMENT_TARGET: "27.0"

@@ -6,13 +6,16 @@ import Observation
 // from an old shortcut request or resume an explicitly paused session.
 @MainActor @Observable final class SkydiveLaunch {
     static let shared = SkydiveLaunch()
+    enum Target { case chosen, carPlay }
     private(set) var pending: Date?
+    private var car = false
 
-    func request() { pending = Date() }
-    func consume() -> Bool {
-        guard let pending else { return false }
+    func request(car: Bool = false) { self.car = car; pending = Date() }
+    func consume() -> Target? {
+        guard let pending else { return nil }
         self.pending = nil
-        return (0...10).contains(-pending.timeIntervalSinceNow)
+        guard (0...10).contains(-pending.timeIntervalSinceNow) else { return nil }
+        return car ? .carPlay : .chosen
     }
 }
 

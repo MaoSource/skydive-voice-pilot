@@ -33,7 +33,13 @@ struct Frame {
         var orientation = Orientation.portrait
     }
     var metadata = Metadata()
+    var image = (width:1320,height:2868)
 }
+// The native side reports CarPlay's state; the test plays it back.
+nonisolated(unsafe) var carSelected = false
+nonisolated(unsafe) var carStatus: Int32 = 0
+func skydive_carplay_select(_ on: Bool) { carSelected = on; carStatus = 0 }
+func skydive_carplay_status() -> Int32 { carStatus }
 @MainActor final class Tunnel {
     var calls = 0
     func connect(displayName:String) async throws { calls += 1 }
@@ -101,7 +107,35 @@ struct Frame {
         await idle.stop()
         try await idle.restorePhone()
         precondition(idle.readyToStream && idle.opened == "one")
-        print("Reconnect, cancellation and repeated screenshot sessions passed")
+        let opening = Task { try await idle.openCarPlay() }
+        try await Task.sleep(for:.milliseconds(90))
+        precondition(carSelected)
+        // A phone image captured before the switch must not count.
+        idle.latestFrame = Frame()
+        carStatus = 1
+        try await Task.sleep(for:.milliseconds(90))
+        var wide = Frame(); wide.image = (850,510)
+        // DeviceHub labels every wide image landscape, whichever way the phone is held.
+        wide.metadata.orientation = .landscape
+        idle.latestFrame = wide
+        try await opening.value
+        precondition(carSelected && idle.stops == 1)
+        try await idle.restorePhone()
+        precondition(!carSelected)
+        await idle.stop()
+        try await idle.restorePhone()
+        let absent = Task { try await idle.openCarPlay() }
+        try await Task.sleep(for:.milliseconds(90))
+        carStatus = -1
+        do { try await absent.value; fatalError() } catch GlideReconnectError.carPlay {}
+        precondition(!carSelected && !idle.hasSession)
+        try await idle.restorePhone()
+        let cancelled = Task { try await idle.openCarPlay() }
+        try await Task.sleep(for:.milliseconds(90))
+        cancelled.cancel()
+        do { try await cancelled.value; fatalError() } catch is CancellationError {}
+        precondition(!carSelected && !idle.hasSession)
+        print("Reconnect, CarPlay switching, cancellation and repeated screenshot sessions passed")
     }
 }
 SWIFT

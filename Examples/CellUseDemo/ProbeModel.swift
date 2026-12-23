@@ -16,8 +16,7 @@ import Vision
 
 @MainActor @Observable
 final class ProbeModel {
-    @ObservationIgnored let localConnection = CellUseTunnelController(
-        providerBundleIdentifier: (Bundle.main.bundleIdentifier ?? "com.example.skydive") + ".tunnel")
+    @ObservationIgnored let localConnection = PhoneLoopback()
     private(set) var advertising = false
     private(set) var pairedNow = false
     private(set) var justPairedDevice: DeviceSummary?
@@ -265,6 +264,7 @@ final class ProbeModel {
     @ObservationIgnored private var runStartedAt = ProcessInfo.processInfo.systemUptime
     @ObservationIgnored private var backgroundStartedAt: Double?
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
+    @ObservationIgnored private let pairingActivity = PairingActivity()
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var framesTask: Task<Void, Never>?
@@ -405,6 +405,7 @@ final class ProbeModel {
                 if self.evidence.generation == generation {
                     self.pairing = false
                     self.pairingCode = nil
+                    self.pairingActivity.pairingEnded(backgrounded: self.backgrounded)
                     self.endBackgroundLease()
                     self.clearPairingNotification()
                 }
@@ -424,7 +425,9 @@ final class ProbeModel {
                         // The second is the same challenge when Settings connects.
                         let repeated = pairingCode == code.displayValue
                         pairingCode = code.displayValue
-                        if repeated && backgrounded { await showPairingNotification(code.displayValue) }
+                        if !backgrounded { pairingActivity.show(code.displayValue) }
+                        // The Dynamic Island or Lock Screen already has the code.
+                        if repeated && backgrounded && !pairingActivity.isShowing { await showPairingNotification(code.displayValue) }
                     case .saving:
                         pairingCode = nil
                         message = "Saving the pairing in this app’s Keychain…"
@@ -432,6 +435,7 @@ final class ProbeModel {
                     case .paired(let device):
                         pairedNow = true
                         justPairedDevice = device
+                        pairingActivity.finish()
                         // Keep current discovery results: pairedDevices() only
                         // returns saved records with unavailable reachability.
                         if !devices.contains(where: { $0.id == device.id }) {
@@ -707,6 +711,7 @@ final class ProbeModel {
     }
 
     func sceneChanged(isBackground: Bool, streamingAudio: Bool = false) {
+        if !isBackground { pairingActivity.returnedToApp() }
         let returnedFromBackground = backgrounded && !isBackground
         if backgrounded != isBackground {
             backgrounded = isBackground
@@ -748,6 +753,7 @@ final class ProbeModel {
         testing = false
         pendingTargetActivation = false
         pairingCode = nil
+        pairingActivity.end()
         clearPairingNotification()
         evidence.finish(generation: generation, cancelled: true)
         await closeSession(generation: generation)
@@ -957,7 +963,7 @@ final class ProbeModel {
     private func showPairingNotification(_ code: String) async {
         guard notificationsAvailable else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Skydive pairing code"
+        content.title = String(localized:"Skydive pairing code")
         content.body = code
         let request = UNNotificationRequest(identifier: "phone-probe-pairing", content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)

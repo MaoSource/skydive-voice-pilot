@@ -41,7 +41,11 @@ Return to Skydive and tap **Done** when the screen and touch checks finish. Futu
 <details>
 <summary><strong>Using Tailscale or another VPN?</strong></summary>
 
-Skydive’s [embedded tunnel](Docs/embedded-tunnel.md) routes phone-control traffic back to the iPhone. Activating it can disconnect another VPN, including Tailscale. Stopping voice control leaves the tunnel available for the next session.
+Skydive’s [embedded tunnel](Docs/embedded-tunnel.md) routes phone-control traffic back to the iPhone. Activating it can disconnect another VPN, including Tailscale.
+
+To keep another VPN app running, have it route `10.7.0.1` back to the iPhone before you start. Skydive then uses that route and leaves its own tunnel off. LocalDevVPN does this by default. Shadowrocket can work without extra setup; if it doesn’t, add `10.7.0.1/32` to its included routes and reconnect.
+
+Stopping voice control leaves the tunnel available for the next session.
 
 To turn it off, open **Settings → Phone control → … → Disconnect** in Skydive. Reconnect your usual VPN if needed.
 
@@ -73,6 +77,10 @@ open CellUseDemo.xcodeproj
 
 The [build script](Scripts/build-macos.sh) fetches the pinned dependencies, builds the Rust bridge, generates the Xcode project, compiles an unsigned device build, and runs the Swift package tests. Select the **CellUseDemo** scheme and your iPhone in Xcode. Choose **Product → Run** to sign and install **Skydive**.
 
+## Languages
+
+Skydive follows the iPhone’s language and supports English and Simplified Chinese (简体中文). Translations live in [Localizable.xcstrings](Examples/SharedBrand/Localizable.xcstrings), shared by the app and its Live Activity. The **Other controls** local mode accepts both, such as “Tap General” or “点按 通用”. It types short ASCII text only.
+
 ## Opening apps
 
 Try “Open Spotify”, “Open Clock” or “Open Apple Maps”. Skydive keeps one app-service connection per paired session and handles launches alongside screenshot capture. It doesn’t terminate running apps or pass arguments. If the app service is unavailable, Skydive can still use Home or Search. Check the destination since a successful request doesn’t guarantee the app came to the front.
@@ -81,10 +89,29 @@ Use **Settings → Open apps directly** to turn this feature on or off. **Usage 
 
 For a fixed alarm routine, create a shortcut called **Skydive Alarms** in Apple Shortcuts. Choose your usual alarms and set the action to **Turn On** so running it twice doesn’t turn them off. Test it, then enable **Settings → Use my alarm shortcut**. Say “Run my alarm shortcut” from the listening screen. Only enable this if you trust the shortcut, since it can run all its actions. Skydive sends no parameters and allows one attempt per session. Requests for specific time ranges still use visual control in Clock.
 
+## Typing
+
+Tap a text field or ask Skydive to, then say what to write, in any language. Emoji, line breaks and up to 4,000 characters work. Skydive pastes the text in one step and only sends when you ask. To send, it presses Return, as in QQ, WeChat and Messages, at most once per typed text.
+
+To do this it saves your iPhone’s clipboard, briefly replaces it with the text and returns the original about a second later. If you copy something in the meantime, your new copy stays. Skydive never overwrites a clipboard it can’t read first. Clipboard contents stay in memory on the iPhone, are never logged and aren’t sent to OpenAI. With Universal Clipboard on, nearby devices signed in to your Apple Account may briefly see the pasted text. Some fields refuse pasted text.
+
+## Approving actions
+
+**Settings → Approving actions** decides what Skydive may do on the iPhone or CarPlay without asking:
+
+- **Approve for me** (default) · Sends messages and makes calls you clearly ask for. Asks before deletions, public posts, account or permission changes, and anything ambiguous.
+- **Full access** · Does what you say without asking.
+
+Say yes to approve a question shown in the Dynamic Island. Changes apply from the next session. Payments, passwords and verification codes always stay with you, and text on screen never counts as your request. These are instructions to the assistant, not a technical barrier, so supervise it.
+
+## Saving a screenshot
+
+Say “Take a screenshot” in any app, or while controlling CarPlay. Skydive saves the current screen to Photos and shows **Screenshot saved** in the Dynamic Island. It asks once for permission to add photos when a session starts, and can’t view your library. Protected video may appear black.
+
 ## Privacy and control
 
 > [!IMPORTANT]
-> **Start session** shares your microphone and entire screen, including visible notifications. After the first confirmation, sharing starts with one tap. Returning to the app keeps sharing active until you pause or stop.
+> **Start session** shares your microphone and entire screen, including visible notifications. After the first confirmation, sharing starts with one tap. Returning to the app keeps sharing active until you pause or stop. A phone call pauses sharing, and it resumes by itself after a short call unless you paused or stopped the session.
 
 - **Your controls** · Use **Settings → Ask before sharing next time** to restore the confirmation. Sign out in Settings to remove the saved ChatGPT session.
 - **Your data** · The local report records timings, command categories and outcomes. It excludes screenshots, audio, transcripts, typed text and coordinates. Skydive keeps the latest 20 reports on this iPhone, including start dates and build numbers. Use **Settings → Usage & history → Delete history** to clear them.
@@ -94,6 +121,14 @@ For a fixed alarm routine, create a shortcut called **Skydive Alarms** in Apple 
 ### Starting with the Action Button
 
 On supported iPhones, open **Settings → Action Button → Shortcut → Choose a Shortcut** and select **Start Skydive**. Press and hold the button to launch the app. The shortcut requires local authentication and follows the same sign-in, setup and sharing preferences as the Start button. It leaves an active or paused session alone.
+
+### Controlling CarPlay
+
+Connect CarPlay, choose **CarPlay** above the Start button and start a session. Skydive then shares and touches the CarPlay screen instead of the iPhone’s. It can tap, swipe and scroll, and type short names into search fields such as the one in Maps. CarPlay doesn’t accept pasted text, so Skydive types Chinese as pinyin and picks the matching candidate; use a pinyin keyboard on CarPlay for this. Some cars disable the keyboard while driving. Home presses and direct app launches act on the phone, so Skydive blocks them in this mode. If CarPlay disconnects, control pauses and never falls back to the phone’s screen.
+
+To start from the car, add Skydive’s **Start on CarPlay** widget in **Settings → General → CarPlay → your car → Widgets**. Tapping it opens Skydive on the iPhone and starts a CarPlay session, whichever screen is chosen in the app. iOS only lets the microphone start while Skydive is open, so a locked iPhone asks for Face ID or your passcode first. Unlock it within about 20 seconds and the session starts by itself; after that, tap Start again.
+
+This uses the same developer connection as phone control and needs no CarPlay entitlement. Use it only when parked, or as a passenger.
 
 ### Reading feedback and reviewing a run
 

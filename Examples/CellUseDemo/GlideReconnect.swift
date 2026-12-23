@@ -4,7 +4,7 @@ import DeviceHubMedia
 import NetworkExtension
 
 enum GlideReconnectError: Error {
-    case tunnel, unavailable, choose, pairing, network, portrait, busy
+    case tunnel, unavailable, choose, pairing, network, portrait, busy, carPlay
 }
 
 @MainActor extension ProbeModel {
@@ -16,6 +16,8 @@ enum GlideReconnectError: Error {
     // Called only following an explicit Start. Never start pairing here.
     func restorePhone() async throws {
         try Task.checkCancellation()
+        // Every session starts on the phone's own screen.
+        skydive_carplay_select(false)
         if readyToStream { return }
         guard agentRun?.active != true, !pairing else { throw GlideReconnectError.busy }
         // Allow a returning foreground session to deliver its next frame.
@@ -52,6 +54,33 @@ enum GlideReconnectError: Error {
         do {
             try await waitForPhone(selected)
         } catch {
+            if !closing && (hasSession || connecting) { await stop() }
+            throw error
+        }
+    }
+
+    /// Switch a ready session to the CarPlay display.
+    func openCarPlay() async throws {
+        let phone = latestFrame.map { [$0.image.width,$0.image.height] }
+        skydive_carplay_select(true)
+        do {
+            let start = ContinuousClock.now
+            while ContinuousClock.now < start.advanced(by:.seconds(8)) {
+                try Task.checkCancellation()
+                guard hasSession else { throw GlideReconnectError.unavailable }
+                let status = skydive_carplay_status()
+                // The first capture can miss while iOS brings the display up.
+                if status < 0, ContinuousClock.now > start.advanced(by:.seconds(2)) { break }
+                // Don't use readyToStream: CarPlay images are usually landscape.
+                if status == 1, let frame = latestFrame,
+                   (0...1.5).contains(-frame.metadata.receivedAt.timeIntervalSinceNow),
+                   [frame.image.width,frame.image.height] != phone { return }
+                try await Task.sleep(for:.milliseconds(40))
+            }
+            throw GlideReconnectError.carPlay
+        } catch {
+            skydive_carplay_select(false)
+            // A leftover CarPlay image must not pass for the phone's screen.
             if !closing && (hasSession || connecting) { await stop() }
             throw error
         }

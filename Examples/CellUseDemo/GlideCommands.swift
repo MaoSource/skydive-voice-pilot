@@ -7,6 +7,34 @@ struct GlideCursor {
     var x: Double?
     var y: Double?
     private(set) var dragStart: CGPoint?
+    var car = false
+
+    // iOS reserves the phone's top and bottom edges. CarPlay puts its own
+    // buttons there, including Home.
+    private var rows: ClosedRange<Double> { car ? 0.005...0.995 : 0.055...0.95 }
+
+    /// The same view with no pointer position or contact.
+    var cleared: Self { Self(width:width,height:height,car:car) }
+
+    init(width: Int, height: Int, car: Bool = false) {
+        self.width = width; self.height = height; self.car = car
+    }
+
+    /// Image size to share for a captured screen. Video needs even dimensions.
+    init(screen: CGSize, car: Bool) {
+        let scale = car ? min(1,1280/max(screen.width,screen.height)) : 720/screen.width
+        self.init(width:2*Int((screen.width*scale/2).rounded()),height:2*Int((screen.height*scale/2).rounded()),car:car)
+    }
+
+    // App launches and the Home button act on the phone, not CarPlay.
+    static func permitsCarCommand(_ command: [String:Any]) -> Bool {
+        if requestsScreenshot(command) || requestsSend(command) || carText(command) != nil { return true }
+        switch command["type"] as? String {
+        case "computer.move", "computer.click", "computer.drag", "computer.hold", "computer.release",
+             "computer.scroll", "computer.inspect", "computer.wait", "computer.sleep": return true
+        default: return false
+        }
+    }
 
     var isVerticalDrag: Bool {
         guard let start = dragStart, let x, let y else { return false }
@@ -16,11 +44,23 @@ struct GlideCursor {
     // The listening surface has no remote tap targets. Only a navigation
     // request may leave it. Keep all text and touch input outside the app.
     static func permitsCommand(_ command: [String:Any], outsideApp: Bool) -> Bool {
-        if outsideApp || requestsHome(command) { return true }
+        if outsideApp || requestsHome(command) || requestsScreenshot(command) { return true }
         switch command["type"] as? String {
         case "computer.inspect", "computer.wait", "computer.sleep": return true
         default: return false
         }
+    }
+
+    /// Handled locally: the current image is saved to Photos and nothing is typed.
+    static func requestsScreenshot(_ command: [String:Any]) -> Bool {
+        QuickLaunch.reserved(command) && command["text"] as? String == "[[skydive:screenshot]]" &&
+            (command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true)
+    }
+
+    /// Handled locally: presses the real Return key, which chat apps use to send.
+    static func requestsSend(_ command: [String:Any]) -> Bool {
+        QuickLaunch.reserved(command) && command["text"] as? String == "[[skydive:send]]" &&
+            (command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true)
     }
 
     static func requestsHome(_ command: [String:Any]) -> Bool {
@@ -43,7 +83,7 @@ struct GlideCursor {
         let invalid = GlideError("Invalid touch sequence.")
         func point(_ x: Double?, _ y: Double?) throws -> CGPoint {
             guard let x, let y, (0...1).contains(x/Double(width)),
-                  (0.055...0.95).contains(y/Double(height)) else { throw invalid }
+                  rows.contains(y/Double(height)) else { throw invalid }
             return CGPoint(x:x/Double(width),y:y/Double(height))
         }
         if dragStart == nil {
@@ -79,10 +119,99 @@ struct GlideCursor {
         let action = PhoneAction.swipe(fromX:from.x/Double(width),fromY:from.y/Double(height),
             toX:to.x/Double(width),toY:to.y/Double(height),duration:0.35)
         guard action.inputValidationError == nil,
-              min(from.y,to.y) >= Double(height)*0.055, max(from.y,to.y) <= Double(height)*0.95 else {
+              rows.contains(min(from.y,to.y)/Double(height)), rows.contains(max(from.y,to.y)/Double(height)) else {
             throw GlideError("Swipe outside app area.")
         }
         return action
+    }
+
+    /// Key presses for a CarPlay field, in chunks the typing action accepts.
+    /// CarPlay ignores paste, so Chinese goes in as pinyin for its keyboard to
+    /// convert. A space picks the first candidate before digits or Latin text.
+    static func carText(_ command: [String:Any]) -> [String]? {
+        guard !QuickLaunch.reserved(command),
+              command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true else { return nil }
+        let raw: String
+        switch command["type"] as? String {
+        case "computer.text": raw = command["text"] as? String ?? ""
+        case "computer.press":
+            guard command["key"] == nil, let key = command["character"] as? String, key.count == 1 else { return nil }
+            raw = key
+        default: return nil
+        }
+        guard !raw.isEmpty, raw.count <= 40 else { return nil }
+        let isHan = { (c:Character) in c.unicodeScalars.allSatisfy { $0.properties.isIdeographic } }
+        var keys = "", composing = false
+        for run in raw.reduce(into:[String](),{ runs, c in
+            if let last = runs.last?.last, isHan(last) == isHan(c) { runs[runs.count-1].append(c) } else { runs.append(String(c)) }
+        }) {
+            if isHan(run.first!) {
+                guard let pinyin = pinyin(run) else { return nil }
+                keys += pinyin
+                composing = true
+            } else {
+                if composing && !run.hasPrefix(" ") { keys += " " }
+                keys += run
+                composing = false
+            }
+        }
+        guard keys.count <= 96, keys.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }) else { return nil }
+        let all = Array(keys)
+        return stride(from:0,to:all.count,by:32).map { String(all[$0..<min($0+32,all.count)]) }
+    }
+
+    /// Uses the system's word readings, so 重庆 is chongqing and 银行 is yinhang.
+    private static func pinyin(_ text: String) -> String? {
+        let source = text as CFString
+        let tokens = CFStringTokenizerCreate(nil,source,CFRangeMake(0,CFStringGetLength(source)),
+            kCFStringTokenizerUnitWordBoundary,Locale(identifier:"zh-Hans") as CFLocale)
+        var result = ""
+        while !CFStringTokenizerAdvanceToNextToken(tokens).isEmpty {
+            guard let word = CFStringTokenizerCopyCurrentTokenAttribute(tokens,kCFStringTokenizerAttributeLatinTranscription) as? String else { return nil }
+            // Tone marks go; the tokenizer already writes ü as v, as keyboards do.
+            result += String(String.UnicodeScalarView(word.decomposedStringWithCanonicalMapping.unicodeScalars.filter(\.isASCII)))
+                .lowercased().filter(\.isLetter)
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    static let maxPastedCharacters = 4000
+
+    /// Text to paste instead of typing key by key. Single characters, digits
+    /// and symbols stay on the keys, which calculators and code fields expect.
+    static func pastes(_ command: [String:Any]) -> String? {
+        if let breaks = lineBreaks(command) { return String(repeating:"\n",count:breaks) }
+        guard command["type"] as? String == "computer.text", !QuickLaunch.reserved(command),
+              command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true,
+              let raw = command["text"] as? String else { return nil }
+        let text = raw.replacingOccurrences(of:"\r\n",with:"\n").replacingOccurrences(of:"\r",with:"\n")
+        guard !text.isEmpty, text.count <= maxPastedCharacters, text.utf8.count <= 16_000,
+              text.unicodeScalars.allSatisfy({ $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control }) else { return nil }
+        if PhoneAction.typeText(text).inputValidationError == nil,
+           text.count == 1 || !text.contains(where:\.isLetter) { return nil }
+        return text
+    }
+
+    /// A Return key sends the message in some chat apps. Insert a line break
+    /// instead, so a request for a new line can never submit anything.
+    private static func lineBreaks(_ command: [String:Any]) -> Int? {
+        let names: Set = ["return","enter"]
+        var modifiers = (command["modifiers"] as? [String] ?? []).map { $0.lowercased() }
+        if command["modifiers"] != nil, command["modifiers"] as? [String] == nil { return nil }
+        switch command["type"] as? String {
+        case "computer.press":
+            let key = (command["key"] as? String)?.lowercased()
+            let character = command["character"] as? String
+            guard key.map(names.contains) ?? (character == "\n" || character == "\r") else { return nil }
+        case "computer.hotkey":
+            guard command["name"] == nil, var keys = (command["keys"] as? [String])?.map({ $0.lowercased() }),
+                  let last = keys.popLast(), names.contains(last) else { return nil }
+            modifiers += keys
+        default: return nil
+        }
+        let count = command["count"] as? Int ?? 1
+        guard modifiers.allSatisfy({ $0 == "shift" }), (1...5).contains(count) else { return nil }
+        return count
     }
 
     mutating func decode(_ command: [String:Any]) throws -> PhoneAction? {
@@ -104,7 +233,7 @@ struct GlideCursor {
             if command["type"] as? String == "computer.move" { return nil }
             guard let a, let b, (command["button"] as? String ?? "left") == "left",
                   ((command["count"] ?? command["clicks"]) as? Int ?? 1) == 1,
-                  (0.055...0.95).contains(b/Double(height)) else { throw invalid }
+                  rows.contains(b/Double(height)) else { throw invalid }
             return .tap(x:a/Double(width),y:b/Double(height))
         case "computer.drag","computer.hold":
             let button = (command["button"] ?? command["key"]) as? String
@@ -162,6 +291,17 @@ struct GlideCursor {
         default: throw invalid
         }
     }
+}
+
+// Return may submit something that can't be undone. Accept it once per typed
+// text, and only from a command that arrived after that text was in place.
+struct SendGuard {
+    private var sent = false
+    private var typedAt = -Double.infinity
+
+    mutating func typed(at time: Double) { sent = false; typedAt = time }
+    func permits(arrival: Double) -> Bool { !sent && arrival >= typedAt }
+    mutating func submitted() { sent = true }
 }
 
 // Keep the session alive while the target app changes orientation, the

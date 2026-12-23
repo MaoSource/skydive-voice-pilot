@@ -2,7 +2,6 @@ import DeviceHubMedia
 import SwiftUI
 import DeviceHubClient
 import DeviceHubCore
-import NetworkExtension
 import UIKit
 
 struct PhoneSetup: View {
@@ -11,7 +10,7 @@ struct PhoneSetup: View {
     @AppStorage("glide.connectedOnce") private var returning = false
     @State private var stage: Stage = .welcome
     @State private var work: Task<Void,Never>?
-    @State private var issue = ""
+    @State private var issue: LocalizedStringKey = ""
     @State private var openSettings = false
     @State private var retryPair = false
     @State private var tools = false
@@ -28,7 +27,7 @@ struct PhoneSetup: View {
     }
 
     private var busy: Bool { [.starting,.pairing,.finding].contains(stage) }
-    private var title: String {
+    private var title: LocalizedStringKey {
         switch stage {
         case .welcome: returning ? "Reconnect your iPhone" : "Give Skydive control"
         case .starting: "Setting up Skydive"
@@ -40,13 +39,13 @@ struct PhoneSetup: View {
         case .failed: "Let’s try again"
         }
     }
-    private var detail: String {
+    private var detail: LocalizedStringKey {
         switch stage {
         case .welcome: return returning ? "Skydive will use your saved pairing. Keep your iPhone unlocked and Wi-Fi on." : "Skydive needs a local connection to see your screen and tap for you. You choose when to share with OpenAI."
         case .starting: return "Allow the requests from iOS. You may need to enter your iPhone passcode."
         case .pair: return "You’ll make a quick visit to Settings. Read the steps first so you know where to go."
         case .pairing:
-            return model.pairingCode == nil ? "Stay here until your six-digit code appears." : "Remember these digits before you switch to Settings. Only enter them on this iPhone."
+            return model.pairingCode == nil ? "Stay here until your six-digit code appears." : "Your code follows you in the Dynamic Island, if this iPhone has one. Only enter it on this iPhone."
         case .choose: return "Choose only the iPhone you’re holding."
         case .finding: return "Keep Wi-Fi on and hold your phone upright. Skydive is checking the screen and touch controls."
         case .ready: return "Your iPhone is connected. Screen sharing with OpenAI starts only when you start a live session."
@@ -100,13 +99,13 @@ struct PhoneSetup: View {
                     dismiss()
                 }
             }
-            if !busy && (model.hasSession || !model.devices.isEmpty || model.localConnection.status == .connected) {
+            if !busy && (model.hasSession || !model.devices.isEmpty || model.localConnection.canDisconnect) {
                 ToolbarItem(placement:.primaryAction) {
                     Menu {
                         if model.hasSession || model.agentRun != nil {
                             Button("Other controls",systemImage:"slider.horizontal.3") { tools = true }
                         }
-                        if model.hasSession || model.localConnection.status == .connected {
+                        if model.hasSession || model.localConnection.canDisconnect {
                             Button("Disconnect",systemImage:"power",role:.destructive) { disconnect() }
                         }
                         if !model.devices.isEmpty {
@@ -119,7 +118,7 @@ struct PhoneSetup: View {
         .interactiveDismissDisabled(busy)
         .onAppear {
             if model.phoneReady { stage = .ready }
-            else if model.localConnection.status == .connected && model.initialized && !model.hasSession {
+            else if model.localConnection.isConnected && model.initialized && !model.hasSession {
                 if model.devices.isEmpty { stage = .pair }
                 else if model.devices.count > 1 || (UserDefaults.standard.string(forKey:"glide.lastPhone").map { saved in
                     !model.devices.contains { $0.id.rawValue == saved }
@@ -144,7 +143,7 @@ struct PhoneSetup: View {
         case .welcome, .starting:
             VStack(spacing:18) {
                 item("network","Local network","Tap Allow so Skydive can find this iPhone.")
-                item("shield","VPN configuration","Tap Allow to connect Skydive to this phone. This can replace another active VPN. Your regular internet traffic stays outside Skydive.")
+                item("shield","VPN configuration","Skydive uses Shadowrocket or LocalDevVPN if either already routes 10.7.0.1 back to this iPhone. Otherwise tap Allow to add Skydive’s own VPN, which replaces the active one. Your regular internet traffic stays outside Skydive.")
             }.card()
         case .pair, .pairing:
             if let code = model.pairingCode, stage == .pairing {
@@ -181,7 +180,7 @@ struct PhoneSetup: View {
         }
     }
 
-    private func item(_ icon:String,_ name:String,_ body:String) -> some View {
+    private func item(_ icon:String,_ name:LocalizedStringKey,_ body:LocalizedStringKey) -> some View {
         HStack(alignment:.top,spacing:12) {
             Image(systemName:icon).font(.title3).foregroundStyle(.blue).frame(width:26)
             VStack(alignment:.leading,spacing:4) {
@@ -203,7 +202,7 @@ struct PhoneSetup: View {
         }
     }
 
-    private func primary(_ text:String, action:@escaping ()->Void) -> some View {
+    private func primary(_ text:LocalizedStringKey, action:@escaping ()->Void) -> some View {
         Button(action:action) {
             Text(text).font(.headline).frame(maxWidth:.infinity,minHeight:56)
                 .foregroundStyle(.white).background(Color(red:0.14,green:0.35,blue:0.88),in:RoundedRectangle(cornerRadius:20))
@@ -283,11 +282,11 @@ struct PhoneSetup: View {
         explain("Skydive couldn’t reach this iPhone. Keep Wi-Fi on, unlock your phone and check Local Network in Skydive’s settings.",settings:true)
     }
 
-    private func fail(_ text:String,settings:Bool = false,pair:Bool = false) {
+    private func fail(_ text:LocalizedStringKey,settings:Bool = false,pair:Bool = false) {
         issue = text; openSettings = settings; retryPair = pair; stage = .failed
     }
 
-    private func explain(_ fallback:String,settings:Bool = false,pair:Bool = false) {
+    private func explain(_ fallback:LocalizedStringKey,settings:Bool = false,pair:Bool = false) {
         switch model.lastFailure {
         case .localNetworkDenied: fail("Turn on Local Network for Skydive, then come back and try again.",settings:true)
         case .developerModeDisabled: fail("Open Settings → Privacy & Security → Developer Mode. Turn it on and follow the restart instructions.")

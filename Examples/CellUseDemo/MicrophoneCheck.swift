@@ -9,11 +9,33 @@ enum PhoneMic {
         try? audio.setPreferredSampleRate(48000)
         try? audio.setPreferredIOBufferDuration(0.01)
         try audio.setActive(true)
-        if let mic = audio.availableInputs?.first(where:{ $0.portType == .builtInMic }) {
-            try audio.setPreferredInput(mic)
-            if alternate, let front = mic.dataSources?.first(where:{ $0.orientation == .front && $0.dataSourceID != mic.selectedDataSource?.dataSourceID }) {
-                try? mic.setPreferredDataSource(front)
-            }
+        try preferBuiltIn(alternate:alternate)
+    }
+
+    /// Records alongside other apps, so music can start without ending the session.
+    static func activateShared(builtIn: Bool = false) throws {
+        let audio = AVAudioSession.sharedInstance()
+        // The CarPlay microphone can supply only digital silence, and choosing
+        // the iPhone's in the default mode moves other apps' sound to the phone.
+        // Video recording mode pairs the iPhone microphone with the car's output.
+        let car = audio.currentRoute.outputs.contains { $0.portType == .carAudio }
+        try audio.setCategory(.playAndRecord,mode:car ? .videoRecording : .default,
+                              options:car ? [.mixWithOthers] : [.defaultToSpeaker,.allowBluetoothHFP,.mixWithOthers])
+        try? audio.setPreferredSampleRate(48000)
+        try? audio.setPreferredIOBufferDuration(0.01)
+        try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try audio.setActive(true)
+        if builtIn || audio.currentRoute.inputs.contains(where:{ $0.portType == .carAudio }) {
+            try preferBuiltIn(alternate:false)
+        }
+    }
+
+    private static func preferBuiltIn(alternate: Bool) throws {
+        let audio = AVAudioSession.sharedInstance()
+        guard let mic = audio.availableInputs?.first(where:{ $0.portType == .builtInMic }) else { return }
+        try audio.setPreferredInput(mic)
+        if alternate, let front = mic.dataSources?.first(where:{ $0.orientation == .front && $0.dataSourceID != mic.selectedDataSource?.dataSourceID }) {
+            try? mic.setPreferredDataSource(front)
         }
     }
 }
@@ -23,7 +45,7 @@ struct MicrophoneCheck: View {
     @Environment(\.scenePhase) private var phase
     @State private var running = false
     @State private var muted = false
-    @State private var result = "Say a few words during the five-second test."
+    @State private var result: LocalizedStringKey = "Say a few words during the five-second test."
     @State private var peak: Float = 0
     var body: some View {
         VStack(spacing:24) {

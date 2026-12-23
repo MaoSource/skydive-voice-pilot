@@ -31,11 +31,12 @@ struct AudioHealth {
     private var since: Double
     private var lastSamples: Double
     private var lastPackets: Double
-    private var recovered = false
+    private var retries: Int
     private var started = false
     private var signalSeen = false
 
-    init(now: Double) {
+    init(now: Double, retries: Int = 1) {
+        self.retries = retries
         videoStart = now
         since = now
         lastSamples = now
@@ -58,13 +59,13 @@ struct AudioHealth {
         let samplesKnown = current.deliveredFrames != nil || current.sampledSeconds != nil
         if lastPackets > since && (!samplesKnown || lastSamples > since) { started = true }
         // Packet and sample counters advance even when iOS supplies digital
-        // silence. Give the route one restart, then wait for real input.
+        // silence. Restart the route while retries remain, then wait for real input.
         let silent = started && (current.rawSignal.map { !$0 } ?? (current.energy != nil && !signalSeen))
         let lost = (samplesKnown && now-lastSamples >= 3) || (!started && now-since >= 4)
             || now-lastPackets >= 6
-        if lost || (silent && !recovered && now-since >= 2) {
-            if recovered { return .stalled }
-            recovered = true
+        if lost || (silent && retries > 0 && now-since >= 2) {
+            if retries == 0 { return .stalled }
+            retries -= 1
             started = false
             signalSeen = false
             since = now
@@ -72,7 +73,7 @@ struct AudioHealth {
             lastSamples = now
             return .restart
         }
-        if silent { return recovered && now-since >= 2 ? .quiet : .pending }
+        if silent { return retries == 0 && now-since >= 2 ? .quiet : .pending }
         return started ? .flowing : .pending
     }
 }

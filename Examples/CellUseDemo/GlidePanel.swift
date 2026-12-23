@@ -4,7 +4,7 @@ import CellUse
 struct GlidePanel: View {
     let model: ProbeModel
     @State private var vision = false
-    @State private var command = "Scroll down"
+    @State private var command = String(localized: "Scroll down")
     @State private var key = ""
     @State private var confirm = false
     @FocusState private var editing: Bool
@@ -24,7 +24,7 @@ struct GlidePanel: View {
                 Text("Up to 3 actions. Each step sends your command and a full screenshot to OpenAI. API charges apply. Use only non-sensitive test screens. Taps can miss.")
             } else {
                 HStack {
-                    ForEach(["Scroll down", "Tap General", "Type Hello"], id: \.self) { sample in
+                    ForEach([String(localized: "Scroll down"), String(localized: "Tap General"), String(localized: "Type Hello")], id: \.self) { sample in
                         Button(sample) { command = sample }.buttonStyle(.bordered).controlSize(.small)
                     }
                 }
@@ -33,7 +33,7 @@ struct GlidePanel: View {
             Text("Prepare the target app first. After starting, switch to it within 4 seconds. Return here to stop.")
                 .font(.callout.bold())
             if let run = model.agentRun {
-                Text("\(run.report.runner.status.rawValue.capitalized) · \(run.report.runner.acceptedInputCount) inputs accepted").bold()
+                Text("\(ReportLabel.text("runner",run.report.runner.status.rawValue)) · \(run.report.runner.acceptedInputCount) inputs accepted").bold()
                 if let reason = run.report.runner.stopReason { Text(reason) }
                 Text(model.glideStatus)
                 Text("Close this sheet and reconnect to run another task.")

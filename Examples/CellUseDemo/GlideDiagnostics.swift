@@ -7,7 +7,7 @@ struct GlideReport: Codable, Sendable {
         case serviceEnded, serviceError, confirmation, safetyBlocked, hangup, invalidEvent, replyFailed
     }
     enum Kind: String, Codable {
-        case launch, shortcut, home, move, click, drag, hold, scroll, hotkey, press, text, release
+        case launch, shortcut, screenshot, home, move, click, drag, hold, scroll, hotkey, press, text, send, release
         case wait, sleep, inspect, confirm, hangup, feedback, unknown
         init(command: String?) {
             guard let command, command.hasPrefix("computer.") else { self = .unknown; return }
@@ -28,18 +28,18 @@ struct GlideReport: Codable, Sendable {
         case foregroundUniversal, backgroundUniversal
         var label: String {
             switch self {
-            case .alarmShortcut: "Alarm shortcut"
-            case .paired: "Paired launch accepted"
-            case .serviceUnavailable: "App service unavailable"
-            case .launchRejected: "App service declined or couldn’t confirm the launch"
-            case .launchTimeout: "App service timed out"
-            case .launchExpired: "Launch request expired"
-            case .foreground: "Foreground · registered link"
-            case .background: "Background · registered link"
-            case .foregroundUnknown: "Foreground · unrecognized link"
-            case .backgroundUnknown: "Background · unrecognized link"
-            case .foregroundUniversal: "Foreground · universal link fallback"
-            case .backgroundUniversal: "Background · universal link fallback"
+            case .alarmShortcut: String(localized:"Alarm shortcut")
+            case .paired: String(localized:"Paired launch accepted")
+            case .serviceUnavailable: String(localized:"App service unavailable")
+            case .launchRejected: String(localized:"App service declined or couldn’t confirm the launch")
+            case .launchTimeout: String(localized:"App service timed out")
+            case .launchExpired: String(localized:"Launch request expired")
+            case .foreground: String(localized:"Foreground · registered link")
+            case .background: String(localized:"Background · registered link")
+            case .foregroundUnknown: String(localized:"Foreground · unrecognized link")
+            case .backgroundUnknown: String(localized:"Background · unrecognized link")
+            case .foregroundUniversal: String(localized:"Foreground · universal link fallback")
+            case .backgroundUniversal: String(localized:"Background · universal link fallback")
             }
         }
     }

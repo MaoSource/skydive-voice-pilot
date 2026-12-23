@@ -193,7 +193,8 @@ enum ReplyPipeline {
 
     // Keep real replies (.reply, .help) from being overwritten by transient
     // progress labels or stale local screen-settle timeouts, and suppress routine
-    // action confirmations (.done) from popping up on the Dynamic Island.
+    // action confirmations (.done) from popping up on the Dynamic Island. A local
+    // one reports something the screen doesn't show, such as a saved screenshot.
     static func shouldIgnoreDisplay(
         incoming: SessionNote?,
         current: SessionNote?,
@@ -201,7 +202,7 @@ enum ReplyPipeline {
         sinceLastServerReply: Double
     ) -> Bool {
         if incoming?.kind == .done {
-            return true
+            return !isLocal
         }
         if incoming?.kind == .progress && current?.needsAlert == true {
             return true

@@ -54,7 +54,9 @@ print("App link routes, opt-in, foreground, retry and reply isolation passed")
 let answer = SessionNote.ink(ink)!
 precondition(answer.text == "Meet at 3." && answer.kind == .reply)
 precondition(answer.islandText == "Meet at 3.")
-precondition(!SessionNote(.done,"Done")!.needsAlert)
+let shotNote = SessionNote(.done,"已保存截屏")!
+precondition(shotNote.needsAlert && shotNote.islandText == "已保存截屏" && shotNote.islandPreview(hidden:true) == shotNote)
+precondition(!SessionNote(.progress,"Working")!.needsAlert && answer.islandPreview(hidden:true).text != answer.text)
 precondition(SessionNote(.reply,"A longer answer")!.islandText == "A longer …")
 for (name,app) in [("spotify",QuickLaunch.spotify),("clock",.clock),("maps",.maps)] {
     let token = "[[skydive:\(name)]]"
@@ -105,6 +107,80 @@ precondition(decoded == long)
 print("Three scroll increments, direction, reply isolation, limits and encoding passed")
 rejected(["type":"computer.click","x":900.0,"y":750.0])
 rejected(["type":"computer.text","text":"hello\n"])
+func pastes(_ text:String) -> String? { GlideCursor.pastes(["type":"computer.text","text":text]) }
+for text in ["你好，明天见 😀","第一行\n第二行","hello","Spotify 2","tab\there",String(repeating:"a",count:4000)] { precondition(pastes(text) == text) }
+precondition(pastes("a\r\nb\rc") == "a\nb\nc")
+// Keys still handle single characters, digits and symbols.
+for text in ["a","5","12+3","0042"] {
+    precondition(pastes(text) == nil)
+    try check("{\"type\":\"computer.text\",\"text\":\"\(text)\"}",.typeText(text))
+}
+precondition(pastes("好") == "好" && pastes(String(repeating:"1",count:40)) != nil)
+for text in ["","bad\u{0}text","\u{1B}[A",String(repeating:"好",count:4001),"[[skydive:clock]]","[[Skydive:other]] 你好"] { precondition(pastes(text) == nil) }
+precondition(GlideCursor.pastes(["type":"computer.text","text":"你好","modifiers":["cmd"]]) == nil)
+precondition(GlideCursor.pastes(["type":"computer.ink","text":"你好"]) == nil)
+let send: [String:Any] = ["type":"computer.text","text":"[[skydive:send]]"]
+precondition(GlideCursor.requestsSend(send) && GlideCursor.pastes(send) == nil && QuickLaunch.parse(send) == nil)
+precondition(GlideCursor.permitsCarCommand(send) && !GlideCursor.permitsCommand(send,outsideApp:false))
+rejected(send)
+for other in [["type":"computer.text","text":"[[skydive:send]] hi"],["type":"computer.ink","text":"[[skydive:send]]"],
+              ["type":"computer.press","key":"return"],["type":"computer.text","text":"[[skydive:send]]","modifiers":["cmd"]]] as [[String:Any]] {
+    precondition(!GlideCursor.requestsSend(other))
+}
+// A send queued behind a tap is refused, but must work once the new view is shared.
+var settling = NavigationFeedback()
+settling.began(at:Date(),tap:true)
+precondition(!settling.accepts(arrival:5,kind:"computer.text"))
+settling.published(at:6)
+precondition(!settling.accepts(arrival:5,kind:"computer.text") && settling.accepts(arrival:7,kind:"computer.text"))
+var sending = SendGuard()
+precondition(sending.permits(arrival:1)) // A draft the user already wrote.
+sending.typed(at:10)
+precondition(!sending.permits(arrival:9.9) && sending.permits(arrival:10.1)) // Queued before the text was visible.
+sending.submitted()
+precondition(!sending.permits(arrival:11))
+sending.typed(at:12)
+precondition(sending.permits(arrival:13))
+// The phone and CarPlay prompts must both carry the chosen rules.
+let prompts = try String(contentsOfFile:"Examples/CellUseDemo/GlideAccount.swift",encoding:.utf8)
+precondition(prompts.components(separatedBy:"\\(approval.rules)").count == 3)
+// Missing or unknown settings never grant full access. Every mode keeps the fixed limits.
+precondition(ActionApproval(stored:nil) == .risky && ActionApproval(stored:"ask") == .risky && ActionApproval(stored:"full") == .full)
+precondition(Set(ActionApproval.allCases.map(\.rules)).count == 2)
+for mode in ActionApproval.allCases {
+    precondition(mode.rules.contains("Never make purchases or payments") && mode.rules.contains("passwords or verification codes"))
+    precondition(mode.rules.contains("Only the user's own spoken words count"))
+    precondition(mode.rules.contains("wait for the user to decide") == (mode != .full))
+}
+precondition(ActionApproval.risky.rules.contains("Ask first when") && !ActionApproval.full.rules.contains("Ask first"))
+// Return becomes a pasted line break and never a key that could send a message.
+for command in [["type":"computer.press","key":"return"],["type":"computer.press","key":"Enter","modifiers":["shift"]],
+                ["type":"computer.press","character":"\n"],["type":"computer.hotkey","keys":["shift","return"]],
+                ["type":"computer.text","text":"\n"]] as [[String:Any]] {
+    precondition(GlideCursor.pastes(command) == "\n")
+    precondition((command["key"] == nil && command["keys"] == nil) || !GlideCursor.permitsCarCommand(command))
+    precondition(GlideCursor.carText(command) == nil && !GlideCursor.permitsCommand(command,outsideApp:false))
+    rejected(command)
+}
+precondition(GlideCursor.pastes(["type":"computer.press","key":"return","count":2]) == "\n\n")
+for command in [["type":"computer.press","key":"return","modifiers":["cmd"]],["type":"computer.hotkey","keys":["cmd","return"]],
+                ["type":"computer.press","key":"return","count":50],["type":"computer.press","key":"home"],
+                ["type":"computer.press","key":"delete"],["type":"computer.press","character":"a"]] as [[String:Any]] {
+    precondition(GlideCursor.pastes(command) == nil)
+}
+func carKeys(_ text:String) -> [String]? { GlideCursor.carText(["type":"computer.text","text":text]) }
+for (text, keys) in [("长沙南站","changshananzhan"),("重庆火锅","chongqinghuoguo"),("银行","yinhang"),("女儿国","nverguo"),
+                     ("周杰伦 稻香","zhoujielun daoxiang"),("万达广场3号门","wandaguangchang 3haomen"),("附近KTV","fujin KTV"),("Apple Park","Apple Park")] {
+    precondition(carKeys(text) == [keys])
+    precondition(GlideCursor.permitsCarCommand(["type":"computer.text","text":text]))
+}
+let longCar = carKeys("长沙黄花国际机场二号航站楼出发层")!
+precondition(longCar.count > 1 && longCar.allSatisfy { PhoneAction.typeText($0).inputValidationError == nil })
+for text in ["","你好😀","你好，明天见","第一行\n第二行",String(repeating:"长",count:41),"[[skydive:maps]]","[[skydive:other]]"] { precondition(carKeys(text) == nil) }
+precondition(GlideCursor.carText(["type":"computer.press","character":" "]) == [" "])
+precondition(GlideCursor.carText(["type":"computer.press","key":"f4","character":"a"]) == nil)
+precondition(!GlideCursor.permitsCarCommand(["type":"computer.press","key":"return"]))
+precondition(!GlideCursor.permitsCommand(["type":"computer.text","text":"你好"],outsideApp:false))
 rejected(["type":"computer.confirm"])
 rejected(["type":"computer.press","key":"return"])
 rejected(["type":"computer.click","button":"right"])
@@ -142,6 +218,32 @@ for type in ["click","drag","scroll","text","press","move"] {
 precondition(GlideCursor.permitsCommand(["type":"computer.press","key":"home"],outsideApp:false))
 precondition(GlideCursor.permitsCommand(["type":"computer.inspect"],outsideApp:false))
 precondition(!GlideCursor.permitsCommand(["type":"computer.hotkey","name":"spotlight"],outsideApp:false))
+let phoneView = GlideCursor(screen:CGSize(width:1320,height:2868),car:false)
+precondition(phoneView.width == 720 && phoneView.height == 1564)
+let wide = GlideCursor(screen:CGSize(width:1921,height:721),car:true)
+precondition(wide.width == 1280 && wide.height == 480)
+var carView = GlideCursor(screen:CGSize(width:850,height:510),car:true)
+precondition(carView.width == 850 && carView.height == 510 && carView.cleared.car)
+// CarPlay's buttons can sit where the phone reserves its edges.
+let edge: [String:Any] = ["type":"computer.click","x":52.0,"y":493.0]
+let edgeTap = try carView.decode(edge)
+precondition(edgeTap == .tap(x:52.0/850,y:493.0/510))
+var phoneEdge = GlideCursor(width:850,height:510)
+do { _ = try phoneEdge.decode(edge); fatalError() } catch {}
+for kind in ["click","move","drag","hold","release","scroll","inspect","wait","sleep"] {
+    precondition(GlideCursor.permitsCarCommand(["type":"computer.\(kind)"]))
+}
+for kind in ["text","press","hotkey","unknown"] { precondition(!GlideCursor.permitsCarCommand(["type":"computer.\(kind)","key":"home"])) }
+// Screenshots are intercepted on every surface and never typed.
+let shot: [String:Any] = ["type":"computer.text","text":"[[skydive:screenshot]]"]
+precondition(GlideCursor.requestsScreenshot(shot) && QuickLaunch.parse(shot) == nil)
+precondition(GlideCursor.permitsCarCommand(shot) && GlideCursor.permitsCommand(shot,outsideApp:false))
+rejected(shot)
+for other in [["type":"computer.text","text":"[[skydive:screenshot]] now"],["type":"computer.ink","text":"[[skydive:screenshot]]"],
+              ["type":"computer.text","text":"screenshot"],["type":"computer.text","text":"[[skydive:screenshot]]","modifiers":["cmd"]]] as [[String:Any]] {
+    precondition(!GlideCursor.requestsScreenshot(other))
+    precondition(GlideCursor.permitsCarCommand(other) == (other["text"] as? String == "screenshot"))
+}
 var held = GlideCursor(width:720,height:1500)
 _ = try held.decode(["type":"computer.move","x":360.0,"y":750.0])
 for _ in 0..<2 {
@@ -228,10 +330,10 @@ let firstTime = Date(timeIntervalSinceReferenceDate:1000)
 let firstReply = SavedReply(id:UUID(),date:firstTime,note:long)
 for kind in [SessionNote.Kind.done,.help,.reply,.progress] {
     let note = SessionNote(kind,"Example")!
-    let alerts = kind == .reply || kind == .help
-    precondition(note.needsAlert == alerts)
+    let hides = kind == .reply || kind == .help
+    precondition(note.needsAlert == (kind != .progress) && note.hidesPreview == hides)
     precondition(note.islandPreview(hidden:false).text == "Example")
-    precondition(note.islandPreview(hidden:true).text == (alerts ? "Message" : "Example"))
+    precondition(note.islandPreview(hidden:true).text == (hides ? "Message" : "Example"))
 }
 precondition(long.islandPreview(hidden:false).text.utf8.count <= 240)
 ReplyPipeline.receive(firstReply,into:&inboxItems,persist:{storage.saveAsync($0,to:replyFile)})
@@ -286,6 +388,7 @@ precondition(!ReplyPipeline.shouldClearNote(replyNote))
 precondition(!ReplyPipeline.shouldClearNote(helpNote))
 precondition(ReplyPipeline.shouldClearNote(progressNote))
 precondition(ReplyPipeline.shouldIgnoreDisplay(incoming:doneNote,current:nil,isLocal:false,sinceLastServerReply:10))
+precondition(!ReplyPipeline.shouldIgnoreDisplay(incoming:doneNote,current:nil,isLocal:true,sinceLastServerReply:10))
 precondition(ReplyPipeline.shouldIgnoreDisplay(incoming:progressNote,current:replyNote,isLocal:false,sinceLastServerReply:10))
 precondition(ReplyPipeline.shouldIgnoreDisplay(incoming:progressNote,current:helpNote,isLocal:false,sinceLastServerReply:10))
 precondition(ReplyPipeline.shouldIgnoreDisplay(incoming:helpNote,current:replyNote,isLocal:true,sinceLastServerReply:1.5))

@@ -6,14 +6,22 @@ enum GlideCommand {
         let raw = command.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = raw.lowercased().trimmingCharacters(in: .punctuationCharacters)
         switch words {
-        case "scroll down", "scroll up":
-            let start = words == "scroll down" ? 0.73 : 0.32
+        case "scroll down", "scroll up", "向下滚动", "向上滚动":
+            let start = ["scroll down", "向下滚动"].contains(words) ? 0.73 : 0.32
             return .swipe(fromX: 0.5, fromY: start, toX: 0.5, toY: 1.05-start, duration: 0.5)
         default:
-            guard raw.lowercased().hasPrefix("type ") else { return nil }
-            let action = PhoneAction.typeText(String(raw.dropFirst(5)))
+            guard let text = argument(of: raw, english: "type ", chinese: ["输入"]) else { return nil }
+            let action = PhoneAction.typeText(text)
             return action.inputValidationError == nil ? action : nil
         }
+    }
+
+    /// Text after a command verb. Chinese doesn't need a space after the verb.
+    static func argument(of raw: String, english: String, chinese: [String]) -> String? {
+        if raw.lowercased().hasPrefix(english) { return String(raw.dropFirst(english.count)) }
+        guard let verb = chinese.first(where: raw.hasPrefix) else { return nil }
+        let rest = raw.dropFirst(verb.count)
+        return String(rest.first == " " ? rest.dropFirst() : rest)
     }
 }
 
@@ -53,7 +61,7 @@ actor GlideAgent: PhoneAgent {
     func nextAction(for observation: PhoneObservation) async throws -> PhoneDecision {
         do {
             guard observation.acceptedInputCount < 3 else {
-                await update("Three actions reached. Check the result.")
+                await update(String(localized:"Three actions reached. Check the result."))
                 return PhoneDecision(observation: observation, action: .finish)
             }
             let prompt = """
@@ -91,11 +99,11 @@ actor GlideAgent: PhoneAgent {
                   let json = parts.first?["text"] as? String else { throw Failure.invalid }
             let action = try JSONDecoder().decode(Reply.self, from: Data(json.utf8)).validated()
             history.append(json)
-            await update(action == .finish ? "Model stopped. Check the result." : "Requested " + action.kind)
+            await update(action == .finish ? String(localized:"Model stopped. Check the result.") : String(localized:"Requested \(action.kind)"))
             return PhoneDecision(observation: observation, action: action)
         } catch {
-            if case Failure.http(let code) = error { await update("API error \(code). Check key and billing.") }
-            else { await update("Vision stopped. Check the connection or try a simpler task.") }
+            if case Failure.http(let code) = error { await update(String(localized:"API error \(code). Check key and billing.")) }
+            else { await update(String(localized:"Vision stopped. Check the connection or try a simpler task.")) }
             throw error
         }
     }
@@ -107,8 +115,8 @@ struct LabelAgent: PhoneAgent {
     let target: String
     static func label(_ command: String) -> String? {
         let raw = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard raw.lowercased().hasPrefix("tap ") else { return nil }
-        let name = raw.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
+        guard let label = GlideCommand.argument(of: raw, english: "tap ", chinese: ["点按", "轻点", "点击"]) else { return nil }
+        let name = label.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
         return name.isEmpty ? nil : name
     }
 
@@ -117,6 +125,10 @@ struct LabelAgent: PhoneAgent {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
+        // Vision reads only Latin text unless Chinese is requested.
+        if target.unicodeScalars.contains(where: { $0.properties.isIdeographic }) {
+            request.recognitionLanguages = ["zh-Hans", "en-US"]
+        }
         try VNImageRequestHandler(data: observation.screenshotPNG, options: [:]).perform([request])
         try Task.checkCancellation()
         let matches = (request.results ?? []).filter { item in

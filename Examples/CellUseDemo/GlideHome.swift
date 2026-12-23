@@ -20,6 +20,9 @@ struct GlideHome: View {
     @State private var account = GlideAccount()
     @State private var live = GlideLive()
     @AppStorage("glide.connectedOnce") private var returning = false
+    @AppStorage("glide.carPlay") private var carPlay = false
+    // The CarPlay widget picks CarPlay for one session, not the saved choice.
+    @State private var carOnce = false
     @State private var reconnect: Task<Void,Never>?
     private var canStart: Bool { returning || model.phoneReady }
     @State private var login: Task<Void,Never>?
@@ -41,59 +44,60 @@ struct GlideHome: View {
     private let ink = Color(red:0.09,green:0.16,blue:0.26)
     private let blue = Color(red:0.14,green:0.35,blue:0.88)
     private var title: String {
-        if reconnect != nil { return "Getting ready…" }
+        if reconnect != nil { return String(localized:"Getting ready…") }
         if live.connected {
             if let issue = live.issue { return issue.title }
-            if live.paused { return "Paused" }
-            if live.quietInput { return "No sound detected" }
+            if live.paused { return String(localized:"Paused") }
+            if live.quietInput { return String(localized:"No sound detected") }
             if let note = live.note {
                 switch note.kind {
-                case .reply: return "Reply"
-                case .done: return "Done"
-                case .help: return "Needs help"
-                case .progress: return "Working"
+                case .reply: return String(localized:"Reply")
+                case .done: return String(localized:"Done")
+                case .help: return String(localized:"Needs help")
+                case .progress: return String(localized:"Working")
                 }
             }
-            return live.audioReady ? "Listening" : "Connecting…"
+            return live.audioReady ? String(localized:"Listening") : String(localized:"Connecting…")
         }
-        if live.active { return "Connecting…" }
-        if account.busy { return account.code.isEmpty ? "Connecting…" : "Approve on OpenAI" }
-        if !account.signedIn { return "Talk to your iPhone" }
-        return canStart ? "Ready to dive?" : "Connect this iPhone"
+        if live.active { return String(localized:"Connecting…") }
+        if account.busy { return account.code.isEmpty ? String(localized:"Connecting…") : String(localized:"Approve on OpenAI") }
+        if !account.signedIn { return String(localized:"Talk to your iPhone") }
+        return canStart ? String(localized:"Ready to dive?") : String(localized:"Connect this iPhone")
     }
     private var subtitle: String {
-        if reconnect != nil { return "Keep your iPhone upright while Skydive connects." }
+        if reconnect != nil { return String(localized:"Keep your iPhone upright while Skydive connects.") }
         if let issue = live.issue { return issue.hint }
         if live.active { return live.quietInput || live.paused ? live.message : live.note?.text ?? live.message }
         if account.busy {
-            if account.code.isEmpty { return "Finish signing in with OpenAI." }
-            return copied ? "Paste the code on OpenAI’s page and approve. Tap Done to return." : "Copy the code and open OpenAI in one tap."
+            if account.code.isEmpty { return String(localized:"Finish signing in with OpenAI.") }
+            return copied ? String(localized:"Paste the code on OpenAI’s page and approve. Tap Done to return.") : String(localized:"Copy the code and open OpenAI in one tap.")
         }
-        if !account.signedIn { return "Use your voice to navigate apps." }
-        return canStart ? "Starting a session shares your screen and microphone with OpenAI." : "Set up screen sharing and touch control."
+        if !account.signedIn { return String(localized:"Use your voice to navigate apps.") }
+        return canStart ? String(localized:"Starting a session shares your screen and microphone with OpenAI.") : String(localized:"Set up screen sharing and touch control.")
     }
     private var actionTitle: String {
-        if reconnect != nil { return "Cancel" }
-        if live.active { return "Stop session" }
-        if account.busy { return "Cancel sign-in" }
-        if !account.signedIn { return "Connect ChatGPT" }
-        return canStart ? "Start session" : "Set up phone control"
+        if reconnect != nil { return String(localized:"Cancel") }
+        if live.active { return String(localized:"Stop session") }
+        if account.busy { return String(localized:"Cancel sign-in") }
+        if !account.signedIn { return String(localized:"Connect ChatGPT") }
+        return canStart ? String(localized:"Start session") : String(localized:"Set up phone control")
     }
 
     private func handleShortcut() {
-        guard phase == .active, SkydiveLaunch.shared.consume() else { return }
+        guard phase == .active, let target = SkydiveLaunch.shared.consume() else { return }
         guard !live.active, reconnect == nil, !account.busy, !setup, !authorize,
               !share, !inbox.presented, page == nil else { return }
         if settings {
             settings = false
-            problem = "Settings closed. Tap Start session when you’re ready."
+            problem = String(localized:"Settings closed. Tap Start session when you’re ready.")
             return
         }
         account.restoreIfNeeded()
-        beginSharing()
+        beginSharing(car:target == .carPlay)
     }
 
-    private func beginSharing() {
+    private func beginSharing(car: Bool = false) {
+        carOnce = car
         if !account.signedIn { usingCode = false; authorize = true }
         else if !canStart { setup = true }
         else if shareConsent { startSession() }
@@ -109,29 +113,36 @@ struct GlideHome: View {
             do {
                 guard !Task.isCancelled else { return }
                 let meter = Task { await account.usage() }
-                do { try await model.restorePhone() }
+                let car = carPlay || carOnce
+                do {
+                    try await model.restorePhone()
+                    if car { try await model.openCarPlay() }
+                }
                 catch { meter.cancel(); throw error }
                 guard !Task.isCancelled, phase == .active, !model.backgrounded, account.signedIn else {
                     meter.cancel()
+                    skydive_carplay_select(false)
                     if !model.closing { await model.stop() }
                     return
                 }
-                live.start(model,account,meter:meter,tappedAt:tap)
+                live.start(model,account,meter:meter,tappedAt:tap,car:car)
+                if !live.active { skydive_carplay_select(false) }
             } catch {
                 guard !Task.isCancelled else { return }
                 switch error as? GlideReconnectError {
                 case .pairing, .choose: setup = true
-                case .tunnel: problem = "Skydive couldn’t start its local VPN. Check for another active VPN and try again."
-                case .network: problem = "Check Wi-Fi and Skydive’s Local Network permission, then try again."
-                case .portrait: problem = "Hold your iPhone upright and tap Start again."
-                case .busy: problem = "Phone control is busy. Try again in a moment."
+                case .tunnel: problem = String(localized:"Skydive couldn’t start its local VPN. Check for another active VPN and try again.")
+                case .network: problem = String(localized:"Check Wi-Fi and Skydive’s Local Network permission, then try again.")
+                case .portrait: problem = String(localized:"Hold your iPhone upright and tap Start again.")
+                case .carPlay: problem = String(localized:"CarPlay isn’t connected. Connect it and try again, or choose iPhone.")
+                case .busy: problem = String(localized:"Phone control is busy. Try again in a moment.")
                 default:
                     switch model.lastFailure {
                     case .needsPairing, .corruptPairingRecord, .peerAuthenticationFailed:
-                        problem = "Skydive couldn’t verify your pairing. Open Settings, then Phone control to pair again."
-                    case .developerModeDisabled: problem = "Turn on Developer Mode in Settings under Privacy & Security."
-                    case .deviceLocked: problem = "Unlock this iPhone and try again."
-                    default: problem = "Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry."
+                        problem = String(localized:"Skydive couldn’t verify your pairing. Open Settings, then Phone control to pair again.")
+                    case .developerModeDisabled: problem = String(localized:"Turn on Developer Mode in Settings under Privacy & Security.")
+                    case .deviceLocked: problem = String(localized:"Unlock this iPhone and try again.")
+                    default: problem = String(localized:"Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry.")
                     }
                 }
             }
@@ -210,6 +221,12 @@ struct GlideHome: View {
                     }
                 }
                 Spacer(minLength:compact ? 16 : 40)
+                if !live.active && !account.busy && account.signedIn && canStart && reconnect == nil {
+                    Picker("Screen to control",selection:$carPlay) {
+                        Text("iPhone").tag(false)
+                        Text("CarPlay").tag(true)
+                    }.pickerStyle(.segmented).frame(maxWidth:240).padding(.bottom,18)
+                }
                 Button {
                     if let reconnect { reconnect.cancel() }
                     else if live.active { live.stop() }
@@ -245,7 +262,7 @@ struct GlideHome: View {
                     Label("Sharing screen and microphone with OpenAI",systemImage:"dot.radiowaves.left.and.right")
                         .font(.footnote).foregroundStyle(ink.opacity(0.75)).padding(.top,18)
                 } else if !live.active && account.signedIn && canStart && reconnect == nil {
-                    Text("Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
+                    Text(carPlay ? "Use CarPlay control only when parked, or as a passenger." : "Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
                         .padding(.top,18)
                 }
                 Color.clear.frame(height:compact ? 12 : 30).accessibilityHidden(true)
@@ -338,6 +355,8 @@ private struct SkydiveSettings: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("skydive.shareConsent.v2") private var consent = false
     @AppStorage("launch.disabled") private var launchDisabled = false
+    @AppStorage(ActionApproval.key) private var approval = ActionApproval.risky.rawValue
+    @State private var confirmFullAccess = false
     @AppStorage("launch.alarmRoutine") private var alarmRoutine = false
     @State private var checkingPhone = false
     @State private var screenCheck = ""
@@ -345,13 +364,13 @@ private struct SkydiveSettings: View {
 
     private func runPhoneCheck() async {
         defer { checkingPhone = false }
-        screenCheck = "Checking screen capture…"
+        screenCheck = String(localized:"Checking screen capture…")
         do {
             try await model.restorePhone()
             try Task.checkCancellation()
-            screenCheck = "Screen capture is working."
+            screenCheck = String(localized:"Screen capture is working.")
         } catch {
-            screenCheck = "Couldn’t connect. Check Phone control and try again."
+            screenCheck = String(localized:"Couldn’t connect. Check Phone control and try again.")
         }
         if !model.closing && (model.hasSession || model.connecting) { await model.stop() }
     }
@@ -390,6 +409,34 @@ private struct SkydiveSettings: View {
                     Button { destination = .usage } label: {
                         Label("Usage & history",systemImage:"chart.bar")
                     }
+                }
+                Section {
+                    ForEach(ActionApproval.allCases,id:\.self) { mode in
+                        let chosen = ActionApproval(stored:approval) == mode
+                        Button {
+                            if mode == .full && !chosen { confirmFullAccess = true } else { approval = mode.rawValue }
+                        } label: {
+                            HStack {
+                                VStack(alignment:.leading,spacing:2) {
+                                    Text(mode.title).foregroundStyle(mode == .full ? Color.orange : .primary)
+                                    Text(mode.summary).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if chosen { Image(systemName:"checkmark").foregroundStyle(.tint) }
+                            }.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                } header: {
+                    Text("Approving actions")
+                } footer: {
+                    Text("Applies to iPhone and CarPlay from the next session. Payments, passwords and verification codes always stay with you. The assistant follows these rules but can make mistakes, so keep an eye on it.")
+                }
+                .confirmationDialog("Allow full access?",isPresented:$confirmFullAccess,titleVisibility:.visible) {
+                    Button("Allow full access",role:.destructive) { approval = ActionApproval.full.rawValue }
+                } message: {
+                    Text("Skydive will send, call, post, delete and change settings without asking you first. A misheard request may not be reversible.")
                 }
                 Section {
                     Toggle("Open apps directly",isOn:Binding(get:{ !launchDisabled },set:{ launchDisabled = !$0 }))
@@ -431,7 +478,7 @@ private struct SkydiveSettings: View {
                 Section {
                     let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
-                    LabeledContent("Skydive",value:"\(version) (build \(build))")
+                    LabeledContent("Skydive",value:String(localized:"\(version) (build \(build))"))
                 } footer: {
                     Text("An unofficial client for personal use.")
                 }
@@ -461,6 +508,21 @@ private struct SkydiveSettings: View {
     }
 }
 
+private extension ActionApproval {
+    var title: LocalizedStringKey {
+        switch self {
+        case .risky: "Approve for me"
+        case .full: "Full access"
+        }
+    }
+    var summary: LocalizedStringKey {
+        switch self {
+        case .risky: "Sends messages and calls you ask for. Asks before riskier actions"
+        case .full: "Does what you say without asking"
+        }
+    }
+}
+
 private struct RunDetails: View {
     let diagnostics: GlideDiagnostics
     let account: GlideAccount
@@ -472,8 +534,8 @@ private struct RunDetails: View {
     @State private var confirmDelete = false
 
     private func label(_ index: Int) -> String {
-        let stamp = history[index].startedAt?.formatted(date:.abbreviated,time:.standard) ?? "Earlier run"
-        return index == 0 ? "Latest · " + stamp : stamp
+        let stamp = history[index].startedAt?.formatted(date:.abbreviated,time:.standard) ?? String(localized:"Earlier run")
+        return index == 0 ? String(localized:"Latest · \(stamp)") : stamp
     }
     @Environment(\.dismiss) private var dismiss
     @State private var failed = false
@@ -487,9 +549,9 @@ private struct RunDetails: View {
                             ForEach(usage.windows.indices,id:\.self) { i in
                                 let window = usage.windows[i]
                                 VStack(alignment:.leading,spacing:5) {
-                                    LabeledContent(window.label,value:window.remaining + " left")
+                                    LabeledContent(window.label,value:String(localized:"\(window.remaining) left"))
                                     ProgressView(value:100-window.used_percent,total:100)
-                                    Text("Resets " + Date(timeIntervalSince1970:Double(window.reset_at)).formatted(date:.abbreviated,time:.shortened))
+                                    Text("Resets \(Date(timeIntervalSince1970:Double(window.reset_at)).formatted(date:.abbreviated,time:.shortened))")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -510,7 +572,7 @@ private struct RunDetails: View {
                         if let last = helps.last {
                             let resumed = run.actions.contains { $0.atMs > last.atMs && $0.result == .accepted }
                             LabeledContent("Help shown",value:String(helps.count))
-                            LabeledContent("Input after last Help",value:resumed ? "Yes" : "None")
+                            LabeledContent("Input after last Help",value:resumed ? String(localized:"Yes") : String(localized:"None"))
                         }
                         if let last = run.performance?.lastInputMs {
                             LabeledContent("Time after last input",value:String(format:"%.1f s",Double(max(0,run.durationMs-last))/1000))
@@ -525,8 +587,8 @@ private struct RunDetails: View {
                         if let changes = run.usageChange, !changes.isEmpty {
                             ForEach(changes.indices,id:\.self) { i in
                                 let change = changes[i]
-                                let label = change.seconds == 604800 ? "Weekly" : "\(change.seconds/3600) hour"
-                                LabeledContent(label,value:change.points == 0 ? "No visible change" : String(format:"%.2f%% used",change.points))
+                                let label = change.seconds == 604800 ? String(localized:"Weekly") : String(localized:"\(change.seconds/3600) hour")
+                                LabeledContent(label,value:change.points == 0 ? String(localized:"No visible change") : String(localized:"\(String(format:"%.2f",change.points))% used"))
                             }
                         } else if measuring && selected == 0 { Text("Checking account change…").foregroundStyle(.secondary) }
                         else { Text("No comparable usage readings yet.").foregroundStyle(.secondary) }
@@ -539,23 +601,23 @@ private struct RunDetails: View {
                                 LabeledContent("First to last input",value:String(format:"%.2f s",Double(span)/1000))
                             }
                             if let frames = perf.navigationFrames, frames > 0 {
-                                LabeledContent("Screen update after navigation",value:"\((perf.navigationDelayMs ?? 0)/frames) ms avg")
+                                LabeledContent("Screen update after navigation",value:String(localized:"\((perf.navigationDelayMs ?? 0)/frames) ms avg"))
                             }
                             if let packets = perf.audioPackets {
                                 LabeledContent("Audio packets sent",value:String(packets))
                                 LabeledContent("Video packets sent",value:String(perf.videoPackets ?? 0))
                                 if let signal = perf.signalDetected {
-                                    LabeledContent("WebRTC signal",value:signal ? "Detected" : "Silent")
+                                    LabeledContent("WebRTC signal",value:signal ? String(localized:"Detected") : String(localized:"Silent"))
                                 }
                                 if let signal = perf.microphoneSignal {
-                                    LabeledContent("Microphone signal",value:signal ? "Detected" : "Silent")
+                                    LabeledContent("Microphone signal",value:signal ? String(localized:"Detected") : String(localized:"Silent"))
                                 }
                                 if let count = perf.audioRestarts {
                                     LabeledContent("Microphone retries",value:String(count))
                                 }
                             }
                             if let taps = perf.tapFrames, taps > 0 {
-                                LabeledContent("Screen update after tap",value:"\((perf.tapDelayMs ?? 0)/taps) ms avg")
+                                LabeledContent("Screen update after tap",value:String(localized:"\((perf.tapDelayMs ?? 0)/taps) ms avg"))
                             }
                             if let moving = perf.movingFrames {
                                 LabeledContent("Moving frames held back",value:String(moving))
@@ -573,11 +635,11 @@ private struct RunDetails: View {
                         footer: { Text("Frame processing includes resizing and duplicate checks. Input timing excludes startup and the final voice reply.") }
                     }
                     Section("Session") {
-                        LabeledContent("End reason",value:run.end?.rawValue ?? "Incomplete report")
+                        LabeledContent("End reason",value:run.end?.label ?? String(localized:"Incomplete report"))
                         if let code = run.serviceCode {
                             LabeledContent("Service error",value:code)
                             if let matched = run.errorReferencesLastReply {
-                                LabeledContent("Error references last reply",value:matched ? "Yes" : "No")
+                                LabeledContent("Error references last reply",value:matched ? String(localized:"Yes") : String(localized:"No"))
                             }
                             if let ms = run.errorAfterReplyMs {
                                 LabeledContent(ms < 0 ? "Error before reply" : "Error after reply",value:"\(abs(ms)) ms")
@@ -635,14 +697,14 @@ private struct RunEventRow: View {
     var body: some View {
         VStack(alignment:.leading,spacing:4) {
             HStack {
-                Text(action.notice?.rawValue.capitalized ?? action.kind.rawValue.capitalized)
+                Text(action.notice?.label ?? action.kind.label)
                     .font(.subheadline.weight(.medium))
-                if let scroll = action.scroll { Text(scroll.rawValue).font(.caption) }
+                if let scroll = action.scroll { Text(scroll.label).font(.caption) }
                 Spacer()
                 Text(String(format:"%.2f s",Double(action.atMs)/1000)).monospacedDigit()
             }
             if action.notice == nil {
-                Text("\(action.result.rawValue) · \(action.durationMs) ms")
+                Text(verbatim:"\(action.result.label) · \(action.durationMs) ms")
                 if let link = action.link { Text(link.label) }
                 if let pickup = action.pickupMs, let service = action.serviceMs {
                     Text("Pickup \(pickup) ms · App service \(service) ms")
