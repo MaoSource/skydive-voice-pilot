@@ -413,7 +413,29 @@ dispatch.finishLoop(generation:replyPlan.generation)
 precondition(!dispatch.canPublishWaveform(now:12.0,feedback:nil,sharingActive:true))
 precondition(dispatch.canPublishWaveform(now:15.0,feedback:nil,sharingActive:true))
 dispatch.finishLoop(generation:wavePlan.generation) // Stale generation is ignored.
+// CarPlay screen: fixed titles while driving, a way out of every state, no replies.
+func car(_ change:(inout CarPlayScreen.Status) -> Void) -> CarPlayScreen {
+    var status = CarPlayScreen.Status(active:true,connected:true,audioReady:true)
+    change(&status)
+    return CarPlayScreen(status)
+}
+precondition(CarPlayScreen(.init()).stage == .ready && CarPlayScreen(.init()).actions == [.start])
+precondition(CarPlayScreen(.init(starting:true,problem:"old")).stage == .connecting)
+precondition(CarPlayScreen(.init(problem:"No Wi-Fi")).detail == "No Wi-Fi")
+precondition(CarPlayScreen(.init(problem:"No Wi-Fi")).actions == [.start])
+precondition(car { $0.connected = false }.actions == [.stop])
+precondition(car { $0.audioReady = false }.stage == .connecting)
+precondition(car { _ in }.stage == .listening && car { $0.note = .reply } == car { _ in })
+precondition(car { $0.note = .progress }.stage == .working)
+precondition(car { $0.note = .help }.stage == .attention)
+precondition(car { $0.paused = true; $0.audioReady = false }.actions == [.resume,.stop])
+precondition(car { $0.paused = true; $0.issue = .interrupted }.detail == ControlIssue.interrupted.title)
+precondition(car { $0.issue = .carPlay }.actions == [.stop])
+for stage in CarPlayScreen.Stage.allCases {
+    precondition(CarPlayScreen.actions(for:stage).contains(.stop) == (stage != .ready))
+}
+print("CarPlay screen states passed")
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline,CarPlayScreen}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"

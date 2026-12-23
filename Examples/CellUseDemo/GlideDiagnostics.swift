@@ -352,6 +352,12 @@ struct GlideReport: Codable, Sendable {
         // Keep periodic checkpoints off the main actor so live replies and waveform updates never stall on flash I/O.
         store.saveAsync(snapshot,to:file)
     }
+    /// A report can't be saved on a locked iPhone. Try again after unlocking.
+    func retry() {
+        guard store.failed else { return }
+        // A finished report already has its final times.
+        if sharingSince == nil && report.end != nil { store.saveAsync(report,to:file) } else { save() }
+    }
     private func persistSync(_ snapshot: GlideReport) {
         store.saveSync(snapshot,to:file)
     }
@@ -362,6 +368,8 @@ private final class DiagnosticsStore: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var directoryPrepared = false
+    private var lastFailed = false
+    var failed: Bool { lock.withLock { lastFailed } }
 
     func saveAsync(_ snapshot: GlideReport, to file: URL) {
         let ticket: UInt64 = lock.withLock {
@@ -410,8 +418,10 @@ private final class DiagnosticsStore: @unchecked Sendable {
             #else
             try data.write(to:file,options:.atomic)
             #endif
+            lock.withLock { lastFailed = false }
         } catch {
             directoryPrepared = false
+            lock.withLock { lastFailed = true }
             // A storage failure must never interrupt phone control.
             print("Glide could not save local diagnostics.")
         }

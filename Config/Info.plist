@@ -22,7 +22,16 @@
   <key>NSSupportsLiveActivities</key><true/>
   <key>NSSupportsLiveActivitiesFrequentUpdates</key><true/>
   <key>UILaunchScreen</key><dict/>
-  <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+  <key>UIApplicationSceneManifest</key><dict>
+    <key>UIApplicationSupportsMultipleScenes</key><false/>
+    <key>UISceneConfigurations</key><dict>
+      <key>CPTemplateApplicationSceneSessionRoleApplication</key><array><dict>
+        <key>UISceneConfigurationName</key><string>CarPlay</string>
+        <key>UISceneClassName</key><string>CPTemplateApplicationScene</string>
+        <key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate</string>
+      </dict></array>
+    </dict>
+  </dict>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
   <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>LSRequiresIPhoneOS</key><true/>

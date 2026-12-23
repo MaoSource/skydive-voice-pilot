@@ -5155,6 +5155,26 @@
           }
         }
       }
+    },
+    "Finish setup in Skydive on your iPhone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 iPhone 上的 Skydive 里完成设置。"
+          }
+        }
+      }
+    },
+    "Check Skydive on your iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上查看 Skydive"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

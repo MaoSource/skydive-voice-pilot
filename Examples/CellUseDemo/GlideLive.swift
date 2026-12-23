@@ -248,7 +248,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         frameTime = .distantPast
         do {
             if AVAudioSession.sharedInstance().category == .record { try PhoneMic.activate() }
-            else { try PhoneMic.activateShared() }
+            else { try PhoneMic.activateShared(car:car) }
         } catch {
             if afterInterruption { holdAudio() } else { audioFailed() }
             return false
@@ -394,7 +394,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         // Exclusive recording ends when another app plays, so try it last.
                         if !triedShared, AVAudioSession.sharedInstance().category != .record {
                             triedShared = true
-                            try PhoneMic.activateShared(builtIn:true)
+                            try PhoneMic.activateShared(builtIn:true,car:car)
                         } else {
                             try PhoneMic.activate(alternate:true)
                         }
@@ -506,12 +506,14 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         peer?.close(); peer = nil; device = nil
         callFactory = nil
         capture = nil
-        try? AVAudioSession.sharedInstance().setPreferredInput(nil)
+        // Deactivate first. Letting go of the iPhone microphone while still active
+        // switches to the car's, and that change of route can pause music.
         try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setPreferredInput(nil)
         message = end == .stopped || end == .hangup ? "" : reason
     }
 
-    func start(_ model: ProbeModel, _ account: GlideAccount, meter: Task<AccountUsage?,Never>, tappedAt: Double, car: Bool = false) {
+    func start(_ model: ProbeModel, _ account: GlideAccount, meter: Task<AccountUsage?,Never>, tappedAt: Double, car: Bool = false, prompts: Bool = true) {
         guard !active, model.canArmControlDemo, let session = model.session,
               let frame = model.latestFrame, car || frame.image.height > frame.image.width else {
             message = String(localized:"Connect your iPhone in portrait first."); return
@@ -555,9 +557,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 try Task.checkCancellation()
                 // Ask before connecting; replies need this when the Live Activity
                 // is unavailable. Declining doesn't block the session.
-                _ = await NotificationAccess.request()
+                if prompts { _ = await NotificationAccess.request() }
                 try Task.checkCancellation()
-                await ScreenshotSaver.requestAccess()
+                if prompts { await ScreenshotSaver.requestAccess() }
                 try Task.checkCancellation()
                 try await connect(model,account)
             } catch { if generation == id { stop(error.localizedDescription, failure) } }
@@ -565,7 +567,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
 
     private func connect(_ model: ProbeModel, _ account: GlideAccount) async throws {
-        try PhoneMic.activateShared()
+        try PhoneMic.activateShared(car:car)
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         _ = Self.ssl

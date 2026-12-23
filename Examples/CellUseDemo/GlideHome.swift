@@ -16,14 +16,15 @@ private struct ApprovalBrowser: UIViewControllerRepresentable {
 }
 
 struct GlideHome: View {
-    @State private var model = ProbeModel()
-    @State private var account = GlideAccount()
-    @State private var live = GlideLive()
+    // Shared with CarPlay, which can start a session without this screen.
+    private let session = SkydiveSession.shared
+    private var model: ProbeModel { session.model }
+    private var account: GlideAccount { session.account }
+    private var live: GlideLive { session.live }
     @AppStorage("glide.connectedOnce") private var returning = false
     @AppStorage("glide.carPlay") private var carPlay = false
     // The CarPlay widget picks CarPlay for one session, not the saved choice.
     @State private var carOnce = false
-    @State private var reconnect: Task<Void,Never>?
     private var canStart: Bool { returning || model.phoneReady }
     @State private var login: Task<Void,Never>?
     @State private var settings = false
@@ -34,7 +35,10 @@ struct GlideHome: View {
     @State private var copied = false
     @AppStorage("skydive.shareConsent.v2") private var shareConsent = false
     @State private var share = false
-    @State private var problem = ""
+    private var problem: String {
+        get { session.problem }
+        nonmutating set { session.problem = newValue }
+    }
     @State private var showReply = false
     @State private var inbox = ReplyInbox.shared
     @Environment(\.scenePhase) private var phase
@@ -44,7 +48,7 @@ struct GlideHome: View {
     private let ink = Color(red:0.09,green:0.16,blue:0.26)
     private let blue = Color(red:0.14,green:0.35,blue:0.88)
     private var title: String {
-        if reconnect != nil { return String(localized:"Getting ready…") }
+        if session.starting { return String(localized:"Getting ready…") }
         if live.connected {
             if let issue = live.issue { return issue.title }
             if live.paused { return String(localized:"Paused") }
@@ -65,7 +69,7 @@ struct GlideHome: View {
         return canStart ? String(localized:"Ready to dive?") : String(localized:"Connect this iPhone")
     }
     private var subtitle: String {
-        if reconnect != nil { return String(localized:"Keep your iPhone upright while Skydive connects.") }
+        if session.starting { return String(localized:"Keep your iPhone upright while Skydive connects.") }
         if let issue = live.issue { return issue.hint }
         if live.active { return live.quietInput || live.paused ? live.message : live.note?.text ?? live.message }
         if account.busy {
@@ -76,7 +80,7 @@ struct GlideHome: View {
         return canStart ? String(localized:"Starting a session shares your screen and microphone with OpenAI.") : String(localized:"Set up screen sharing and touch control.")
     }
     private var actionTitle: String {
-        if reconnect != nil { return String(localized:"Cancel") }
+        if session.starting { return String(localized:"Cancel") }
         if live.active { return String(localized:"Stop session") }
         if account.busy { return String(localized:"Cancel sign-in") }
         if !account.signedIn { return String(localized:"Connect ChatGPT") }
@@ -85,7 +89,7 @@ struct GlideHome: View {
 
     private func handleShortcut() {
         guard phase == .active, let target = SkydiveLaunch.shared.consume() else { return }
-        guard !live.active, reconnect == nil, !account.busy, !setup, !authorize,
+        guard !live.active, !session.starting, !account.busy, !setup, !authorize,
               !share, !inbox.presented, page == nil else { return }
         if settings {
             settings = false
@@ -104,50 +108,7 @@ struct GlideHome: View {
         else { share = true }
     }
 
-    private func startSession() {
-        guard reconnect == nil, !live.active, account.signedIn else { return }
-        problem = ""
-        let tap = ProcessInfo.processInfo.systemUptime
-        reconnect = Task { @MainActor in
-            defer { reconnect = nil }
-            do {
-                guard !Task.isCancelled else { return }
-                let meter = Task { await account.usage() }
-                let car = carPlay || carOnce
-                do {
-                    try await model.restorePhone()
-                    if car { try await model.openCarPlay() }
-                }
-                catch { meter.cancel(); throw error }
-                guard !Task.isCancelled, phase == .active, !model.backgrounded, account.signedIn else {
-                    meter.cancel()
-                    skydive_carplay_select(false)
-                    if !model.closing { await model.stop() }
-                    return
-                }
-                live.start(model,account,meter:meter,tappedAt:tap,car:car)
-                if !live.active { skydive_carplay_select(false) }
-            } catch {
-                guard !Task.isCancelled else { return }
-                switch error as? GlideReconnectError {
-                case .pairing, .choose: setup = true
-                case .tunnel: problem = String(localized:"Skydive couldn’t start its local VPN. Check for another active VPN and try again.")
-                case .network: problem = String(localized:"Check Wi-Fi and Skydive’s Local Network permission, then try again.")
-                case .portrait: problem = String(localized:"Hold your iPhone upright and tap Start again.")
-                case .carPlay: problem = String(localized:"CarPlay isn’t connected. Connect it and try again, or choose iPhone.")
-                case .busy: problem = String(localized:"Phone control is busy. Try again in a moment.")
-                default:
-                    switch model.lastFailure {
-                    case .needsPairing, .corruptPairingRecord, .peerAuthenticationFailed:
-                        problem = String(localized:"Skydive couldn’t verify your pairing. Open Settings, then Phone control to pair again.")
-                    case .developerModeDisabled: problem = String(localized:"Turn on Developer Mode in Settings under Privacy & Security.")
-                    case .deviceLocked: problem = String(localized:"Unlock this iPhone and try again.")
-                    default: problem = String(localized:"Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry.")
-                    }
-                }
-            }
-        }
-    }
+    private func startSession() { session.start(car:carPlay || carOnce) }
 
     var body: some View {
         GeometryReader { geo in
@@ -159,22 +120,22 @@ struct GlideHome: View {
                         if account.signedIn {
                             Button { inbox.open() } label: {
                                 Image(systemName:"bubble.left.and.text.bubble.right").font(.title3).padding(12)
-                            }.accessibilityLabel("Replies").padding(.top,14).disabled(reconnect != nil)
+                            }.accessibilityLabel("Replies").padding(.top,14).disabled(session.starting)
                         }
                     }
                     .overlay(alignment:.topTrailing) {
                         Button { settings = true } label: {
                             Image(systemName:"gearshape").font(.title3).padding(12)
                         }.accessibilityLabel("Settings")
-                        .padding(.top,14).disabled(live.active || account.busy || reconnect != nil)
+                        .padding(.top,14).disabled(live.active || account.busy || session.starting)
                     }
                 Spacer(minLength:compact ? 12 : 30)
                 let d = min(orbSize,geo.size.width*0.46,geo.size.height*(compact ? 0.15 : 0.25))
                 SkydiveBloom(size:d,listening:live.streaming,
                              visible:!setup && !settings && page == nil && !share && !authorize)
-                    .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || reconnect != nil ? 0.96 : 1)))
+                    .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || session.starting ? 0.96 : 1)))
                     .animation(reduceMotion ? nil : .spring(duration:0.45,bounce:0.19),value:live.streaming)
-                    .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || reconnect != nil)
+                    .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || session.starting)
                 Text(title).font(.system(size:30,weight:.bold)).tracking(-0.9).padding(.top,compact ? 16 : 40)
                     .contentTransition(.opacity)
                     .animation(reduceMotion ? nil : .easeInOut(duration:0.2),value:title)
@@ -214,28 +175,28 @@ struct GlideHome: View {
                             .background(.white.opacity(0.85),in:Capsule())
                     }.buttonStyle(.plain).padding(.top,22)
                 }
-                if !live.active && !account.busy && reconnect == nil {
+                if !live.active && !account.busy && !session.starting {
                     if !problem.isEmpty { Text(problem).foregroundStyle(.red).padding(.top,16) }
                     else if !live.message.isEmpty && account.signedIn {
                         Text(live.message).font(.subheadline).foregroundStyle(.secondary).padding(.top,14)
                     }
                 }
                 Spacer(minLength:compact ? 16 : 40)
-                if !live.active && !account.busy && account.signedIn && canStart && reconnect == nil {
+                if !live.active && !account.busy && account.signedIn && canStart && !session.starting {
                     Picker("Screen to control",selection:$carPlay) {
                         Text("iPhone").tag(false)
                         Text("CarPlay").tag(true)
                     }.pickerStyle(.segmented).frame(maxWidth:240).padding(.bottom,18)
                 }
                 Button {
-                    if let reconnect { reconnect.cancel() }
+                    if session.starting { session.cancelStart() }
                     else if live.active { live.stop() }
                     else if account.busy { login?.cancel() }
                     else { beginSharing() }
                 } label: {
                     HStack(spacing:10) {
                         if live.active { Image(systemName:"stop.fill") }
-                        else if reconnect == nil && !account.busy && account.signedIn && canStart {
+                        else if !session.starting && !account.busy && account.signedIn && canStart {
                             Image(systemName:"waveform").font(.title3.weight(.semibold))
                         }
                         Text(actionTitle).font(.headline)
@@ -261,7 +222,7 @@ struct GlideHome: View {
                 if live.streaming {
                     Label("Sharing screen and microphone with OpenAI",systemImage:"dot.radiowaves.left.and.right")
                         .font(.footnote).foregroundStyle(ink.opacity(0.75)).padding(.top,18)
-                } else if !live.active && account.signedIn && canStart && reconnect == nil {
+                } else if !live.active && account.signedIn && canStart && !session.starting {
                     Text(carPlay ? "Use CarPlay control only when parked, or as a passenger." : "Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
                         .padding(.top,18)
                 }
@@ -305,6 +266,9 @@ struct GlideHome: View {
                 PhoneSetup(model:model)
             }
         }
+        .onChange(of:session.needsSetup,initial:true) { _, needed in
+            if needed { session.needsSetup = false; setup = true }
+        }
         .onChange(of:account.browserURL) { _, url in
             page = url.map { ApprovalPage(url:$0) }
         }
@@ -339,10 +303,8 @@ struct GlideHome: View {
             Text("When you tap Start or run the Start Skydive shortcut, your screen and microphone, including visible notifications, will stream to OpenAI. Sharing continues when you return here until you tap Pause or Stop.")
         }
         .onChange(of:SkydiveLaunch.shared.pending,initial:true) { _,_ in handleShortcut() }
-        .onChange(of:phase) { _, phase in
-            if phase == .background { reconnect?.cancel(); live.background(true) }
-            if phase == .active { account.restoreIfNeeded(); live.background(false) }
-            model.sceneChanged(isBackground:phase == .background, streamingAudio:live.streaming)
+        .onChange(of:phase,initial:true) { _, phase in
+            session.phoneChanged(phase)
             if phase == .active { handleShortcut() }
         }
     }

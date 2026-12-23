@@ -1,3 +1,4 @@
 PROBE_BUNDLE_ID = com.raynan.celluse
 PROBE_TEAM =
+PROBE_ENTITLEMENTS = Templates/EmbeddedTunnel/Host.entitlements
 #include? "Local.xcconfig"

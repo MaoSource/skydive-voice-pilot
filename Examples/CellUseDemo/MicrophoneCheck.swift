@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import Accelerate
+import OSLog
 
 enum PhoneMic {
     static func activate(alternate: Bool = false) throws {
@@ -13,21 +14,43 @@ enum PhoneMic {
     }
 
     /// Records alongside other apps, so music can start without ending the session.
-    static func activateShared(builtIn: Bool = false) throws {
+    /// Pass `car` for a CarPlay session, which always has a car connected.
+    static func activateShared(builtIn: Bool = false, car: Bool = false) throws {
         let audio = AVAudioSession.sharedInstance()
-        // The CarPlay microphone can supply only digital silence, and choosing
-        // the iPhone's in the default mode moves other apps' sound to the phone.
-        // Video recording mode pairs the iPhone microphone with the car's output.
-        let car = audio.currentRoute.outputs.contains { $0.portType == .carAudio }
-        try audio.setCategory(.playAndRecord,mode:car ? .videoRecording : .default,
-                              options:car ? [.mixWithOthers] : [.defaultToSpeaker,.allowBluetoothHFP,.mixWithOthers])
+        // Before this session is active, its route can name the iPhone's speaker
+        // even with a car connected. The inputs, listed for recording, show it too.
+        let before = audio.currentRoute.outputs.map(\.portType)
+        var car = car || before.contains(.carAudio)
+        var listed = false
+        if !car {
+            if audio.category != .playAndRecord {
+                try audio.setCategory(.playAndRecord,mode:.default,options:[.mixWithOthers])
+            }
+            listed = audio.availableInputs?.contains { $0.portType == .carAudio } == true
+            car = listed
+        }
+        // The iPhone microphone in the default mode moves other apps' sound to the
+        // phone, and the car's can supply only digital silence. Video recording
+        // mode pairs the iPhone microphone with the car's output.
+        let mode: AVAudioSession.Mode = car ? .videoRecording : .default
+        let options: AVAudioSession.CategoryOptions = car ? [.mixWithOthers] : [.defaultToSpeaker,.allowBluetoothHFP,.mixWithOthers]
+        // Never repeat this while recording. iOS drops mixWithOthers for a moment
+        // when it applies a category, and that alone stops other apps' music.
+        if audio.category != .playAndRecord || audio.mode != mode || !audio.categoryOptions.isSuperset(of:options) {
+            try audio.setCategory(.playAndRecord,mode:mode,options:options)
+        }
         try? audio.setPreferredSampleRate(48000)
         try? audio.setPreferredIOBufferDuration(0.01)
         try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        // Choose the iPhone's microphone before starting. Starting on the car's and
+        // then switching changes the route under other apps, which can pause music.
+        if car { try? preferBuiltIn(alternate:false) }
         try audio.setActive(true)
         if builtIn || audio.currentRoute.inputs.contains(where:{ $0.portType == .carAudio }) {
             try preferBuiltIn(alternate:false)
         }
+        let after = audio.currentRoute
+        Logger(subsystem:"com.skydive.audio",category:"route").notice("car \(car) listed \(listed) before \(before.map(\.rawValue),privacy:.public) out \(after.outputs.map(\.portType.rawValue),privacy:.public) in \(after.inputs.map(\.portType.rawValue),privacy:.public)")
     }
 
     private static func preferBuiltIn(alternate: Bool) throws {
@@ -80,8 +103,8 @@ struct MicrophoneCheck: View {
         let session = AVAudioSession.sharedInstance()
         defer {
             engine.stop()
-            try? session.setPreferredInput(nil)
             try? session.setActive(false,options:.notifyOthersOnDeactivation)
+            try? session.setPreferredInput(nil)
         }
         do {
             try PhoneMic.activate()

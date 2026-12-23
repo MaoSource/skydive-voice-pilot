@@ -18,11 +18,25 @@ import UIKit
     func load() {
         guard !loaded else { return }
         do {
+            // Replies can arrive before the saved ones are readable, such as in a
+            // session started from CarPlay on a locked iPhone. Keep both.
+            let early = items
             items = try storage.load(from:file)
             loaded = true
             storageError = false
+            if !early.isEmpty {
+                for entry in early.reversed() where !items.contains(where:{ $0.id == entry.id }) {
+                    _ = SavedReply.insert(entry,into:&items)
+                }
+                save(items)
+            }
         } catch CocoaError.fileReadNoSuchFile { loaded = true }
         catch { storageError = true }
+    }
+
+    /// Read and save again once the iPhone is unlocked.
+    func retry() {
+        if !loaded { load() } else if storageError { save(items) }
     }
 
     private func save(_ snapshot: [SavedReply]) {
