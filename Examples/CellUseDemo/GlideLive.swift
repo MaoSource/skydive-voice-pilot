@@ -238,6 +238,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     /// Resuming in the background is only for a call or alarm that has ended.
     @discardableResult
     func resume(_ model: ProbeModel, afterInterruption: Bool = false) -> Bool {
+        // Ending a reply can resume by itself. The check below then ends this call.
+        ReplyReader.shared.stop()
         guard connected, afterInterruption || (!leftApp && !model.backgrounded), !armed,
               let device, model.session?.id == device.id else { return false }
         transition = UUID()

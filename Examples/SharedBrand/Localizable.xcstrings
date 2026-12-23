@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ · %@ left": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 剩余 %2$@"
+          }
+        }
+      }
+    },
     "%@ · %lld inputs accepted": {
       "localizations": {
         "zh-Hans": {
@@ -117,6 +127,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "3. 搜索并选择“启动 Skydive”。"
+          }
+        }
+      }
+    },
+    "Account limits unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法获取账户额度"
+          }
+        }
+      }
+    },
+    "Allowed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已允许"
           }
         }
       }
@@ -337,6 +367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "操作批准"
+          }
+        }
+      }
+    },
+    "Ask Skydive a question during a session. You can listen to the answers here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话中向 Skydive 提问，可以在这里收听回答。"
           }
         }
       }
@@ -611,6 +651,16 @@
         }
       }
     },
+    "Checking…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查询…"
+          }
+        }
+      }
+    },
     "Choose only the iPhone you’re holding.": {
       "localizations": {
         "zh-Hans": {
@@ -731,6 +781,16 @@
         }
       }
     },
+    "Connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        }
+      }
+    },
     "Connecting": {
       "localizations": {
         "zh-Hans": {
@@ -747,6 +807,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在连接…"
+          }
+        }
+      }
+    },
+    "Connecting… Stay on this screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接… 请停留在此页面"
           }
         }
       }
@@ -1171,6 +1241,16 @@
         }
       }
     },
+    "Finish this in Skydive on your iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上的 Skydive 里完成"
+          }
+        }
+      }
+    },
     "First to last input": {
       "localizations": {
         "zh-Hans": {
@@ -1517,6 +1597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在聆听"
+          }
+        }
+      }
+    },
+    "Listening · Open any app and keep talking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在聆听 · 可以打开其他 App 继续说"
           }
         }
       }
@@ -2631,6 +2721,16 @@
         }
       }
     },
+    "Set up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已设置"
+          }
+        }
+      }
+    },
     "Set up phone control": {
       "localizations": {
         "zh-Hans": {
@@ -2697,6 +2797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置 → 隐私与安全性 → 开发者模式"
+          }
+        }
+      }
+    },
+    "Setup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
           }
         }
       }
@@ -3171,6 +3281,16 @@
         }
       }
     },
+    "Status": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
     "Stay here until your six-digit code appears.": {
       "localizations": {
         "zh-Hans": {
@@ -3291,6 +3411,26 @@
         }
       }
     },
+    "Tap to listen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按收听"
+          }
+        }
+      }
+    },
+    "Tap to listen. Skydive pauses while it reads.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按收听，朗读时会暂停聆听"
+          }
+        }
+      }
+    },
     "Tap to return to Skydive and finish setup.": {
       "localizations": {
         "zh-Hans": {
@@ -3307,6 +3447,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "点按返回 Skydive，重新开始配对。"
+          }
+        }
+      }
+    },
+    "Tap to start, then say it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按开始会话，然后说出来"
+          }
+        }
+      }
+    },
+    "Tap to start, then say what you need": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按开始，说出你想做的事"
+          }
+        }
+      }
+    },
+    "Tap to stop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按停止"
+          }
+        }
+      }
+    },
+    "Tap to try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按重试"
           }
         }
       }
@@ -3487,6 +3667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "触控不可用。"
+          }
+        }
+      }
+    },
+    "Try saying": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试这样说"
           }
         }
       }
@@ -5172,6 +5362,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在 iPhone 上查看 Skydive"
+          }
+        }
+      }
+    },
+    "“Navigate to the nearest gas station”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“导航到最近的加油站”"
+          }
+        }
+      }
+    },
+    "“Open Maps and show the whole route”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“打开地图，显示完整路线”"
+          }
+        }
+      }
+    },
+    "“Play some relaxing music”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“放点轻松的音乐”"
+          }
+        }
+      }
+    },
+    "“Skip this song”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“切到下一首”"
+          }
+        }
+      }
+    },
+    "“Take a screenshot”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“截个屏”"
           }
         }
       }

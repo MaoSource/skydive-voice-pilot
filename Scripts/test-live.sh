@@ -430,6 +430,7 @@ precondition(car { $0.note = .progress }.stage == .working)
 precondition(car { $0.note = .help }.stage == .attention)
 precondition(car { $0.paused = true; $0.audioReady = false }.actions == [.resume,.stop])
 precondition(car { $0.paused = true; $0.issue = .interrupted }.detail == ControlIssue.interrupted.title)
+precondition(car { $0.paused = true }.paused && !car { $0.issue = .carPlay }.paused)
 precondition(car { $0.issue = .carPlay }.actions == [.stop])
 for stage in CarPlayScreen.Stage.allCases {
     precondition(CarPlayScreen.actions(for:stage).contains(.stop) == (stage != .ready))

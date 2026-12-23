@@ -21,6 +21,8 @@ struct CarPlayScreen: Equatable {
     let stage: Stage
     /// Only for attention. The other stages have fixed titles.
     var detail = ""
+    /// The user or a call paused the session, which isn't a problem to fix.
+    var paused = false
     let actions: [Action]
 
     init(_ status: Status) {
@@ -31,7 +33,7 @@ struct CarPlayScreen: Equatable {
             detail = status.problem
             actions = [.start]
         } else if status.paused {
-            stage = .attention
+            stage = .attention; paused = true
             detail = status.issue?.title ?? String(localized:"Paused")
             actions = [.resume,.stop]
         } else if let issue = status.issue {

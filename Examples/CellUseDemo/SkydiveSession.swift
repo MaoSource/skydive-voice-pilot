@@ -73,6 +73,7 @@ import SwiftUI
 
     func start(car: Bool) {
         guard !starting, !live.active, account.signedIn else { return }
+        ReplyReader.shared.stop()
         problem = ""
         starting = true
         startingCar = car
@@ -109,6 +110,8 @@ import SwiftUI
     func stop() {
         cancelStart()
         live.stop()
+        // After stopping, so that the end of a reply can't resume the session.
+        ReplyReader.shared.stop()
     }
 
     private func explain(_ error: Error) {
@@ -144,8 +147,25 @@ import SwiftUI
         switch action {
         case .start: startFromCar()
         case .stop: stop()
-        case .pause: live.pause()
+        case .pause: ReplyReader.shared.stop(); live.pause()
         case .resume: live.resumeFromButton(model)
         }
     }
+
+    /// Read a reply in the car, or stop if it is being read. A live session pauses so
+    /// the assistant doesn't hear its own answer, and listens again afterwards.
+    func readAloud(_ reply: SavedReply) {
+        let reader = ReplyReader.shared
+        let same = reader.reading == reply.id
+        // Ending the current reply resumes the session that it paused.
+        reader.stop()
+        guard !same, !starting, !live.active || live.streaming || live.paused else { return }
+        let pausing = live.streaming
+        if pausing { live.pause() }
+        reader.read(reply) { [self] in
+            if pausing && live.paused && live.issue == nil { live.resume(model) }
+        }
+    }
+
+    func stopReading() { ReplyReader.shared.stop() }
 }

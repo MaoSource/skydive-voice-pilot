@@ -132,7 +132,7 @@ To start from the car, add Skydive’s **Start on CarPlay** widget in **Settings
 
 Controlling CarPlay from the iPhone or the widget uses the same developer connection as phone control and needs no CarPlay entitlement.
 
-Skydive can also be a CarPlay app of its own, with an icon on the CarPlay Home Screen. Open it and tap Start; the iPhone can stay locked if you have unlocked it once since it restarted. Stay on Skydive’s screen until it shows **Listening**, then open any app and keep talking. Return to Skydive to pause or stop. Sign in, set up phone control and start one session on the iPhone first. Replies appear on the iPhone, not in the car.
+Skydive can also be a CarPlay app of its own, with an icon on the CarPlay Home Screen. Open it and tap Start; the iPhone can stay locked if you have unlocked it once since it restarted. Stay on Skydive’s screen until it shows **Listening**, then open any app and keep talking. Return to Skydive to pause or stop. Sign in, set up phone control and start one session on the iPhone first. The buttons at the top open example requests, setup status with your remaining usage, and recent replies. Replies show only their time in the car: tap one to hear it. A live session pauses while a reply is read, then listens again.
 
 Apple must grant your developer account the CarPlay **Voice Based Conversation** entitlement for this. After approval, enable it for your App ID and set `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements` in `Config/Local.xcconfig`. Without it, everything else still works. To start on a locked iPhone, your ChatGPT sign-in stays readable to Skydive in this iPhone’s Keychain after the first unlock. It isn’t backed up or synced to other devices.
 
