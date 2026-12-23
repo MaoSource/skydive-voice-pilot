@@ -68,7 +68,7 @@ struct PhoneSetup: View {
                 if stage != .ready && stage != .failed && !returning {
                     HStack(spacing:6) {
                         ForEach(1...3,id:\.self) { i in
-                            Capsule().fill(i <= stage.progress ? Color.blue : Color.blue.opacity(0.14)).frame(height:5)
+                            Capsule().fill(i <= stage.progress ? Color.blue : Color(light:.blue.opacity(0.14),dark:.blue.opacity(0.32))).frame(height:5)
                         }
                     }.frame(width:116).accessibilityLabel("Step \(stage.progress) of 3")
                 }
@@ -84,7 +84,10 @@ struct PhoneSetup: View {
                 instructions
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:.infinity)
         }
-        .background(LinearGradient(colors:[Color(red:0.9,green:0.95,blue:1),.white],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .background(LinearGradient(colors:[
+            Color(light:Color(red:0.9,green:0.95,blue:1),dark:Color(red:0.06,green:0.11,blue:0.21)),
+            Color(light:.white,dark:Color(red:0.02,green:0.03,blue:0.07))
+        ],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
         .safeAreaInset(edge:.bottom) {
             if !busy && stage != .choose {
                 VStack(spacing:12) { buttons }.frame(maxWidth:.infinity)
@@ -304,7 +307,8 @@ struct PhoneSetup: View {
 
 private extension View {
     func card() -> some View {
-        padding(20).frame(maxWidth:.infinity).background(.white,in:RoundedRectangle(cornerRadius:24))
+        padding(20).frame(maxWidth:.infinity)
+            .background(Color(light:.white,dark:Color(red:0.11,green:0.15,blue:0.23)),in:RoundedRectangle(cornerRadius:24))
             .shadow(color:.blue.opacity(0.07),radius:16,y:6)
     }
 }

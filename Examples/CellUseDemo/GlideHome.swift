@@ -15,6 +15,13 @@ private struct ApprovalBrowser: UIViewControllerRepresentable {
     func updateUIViewController(_ controller:SFSafariViewController,context:Context) {}
 }
 
+extension Color {
+    /// Follows the system appearance, including while the app is open.
+    init(light:Color,dark:Color) {
+        self.init(uiColor:UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+    }
+}
+
 struct GlideHome: View {
     // Shared with CarPlay, which can start a session without this screen.
     private let session = SkydiveSession.shared
@@ -45,8 +52,10 @@ struct GlideHome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric private var orbSize = 164.0
-    private let ink = Color(red:0.09,green:0.16,blue:0.26)
+    private let ink = Color(light:Color(red:0.09,green:0.16,blue:0.26),dark:Color(red:0.92,green:0.95,blue:1))
+    // Fills behind white text stay deep. Links and icons brighten on dark backgrounds.
     private let blue = Color(red:0.14,green:0.35,blue:0.88)
+    private let accent = Color(light:Color(red:0.14,green:0.35,blue:0.88),dark:Color(red:0.47,green:0.68,blue:1))
     private var title: String {
         if session.starting { return String(localized:"Getting ready…") }
         if live.connected {
@@ -162,7 +171,7 @@ struct GlideHome: View {
                         page = ApprovalPage(url:URL(string:"https://auth.openai.com/codex/device")!)
                     } label: {
                         Label("Copy code & open OpenAI",systemImage:"doc.on.doc")
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(.borderedProminent).tint(blue)
                 } else if account.busy {
                     ProgressView().padding(.top,16)
                 }
@@ -172,7 +181,7 @@ struct GlideHome: View {
                     } label: {
                         Label(live.needsUnmute ? "Unmute and resume" : live.paused ? "Resume" : "Pause",systemImage:live.paused ? "play.fill" : "pause.fill")
                             .font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(minHeight:46)
-                            .background(.white.opacity(0.85),in:Capsule())
+                            .background(Color(light:.white.opacity(0.85),dark:.white.opacity(0.14)),in:Capsule())
                     }.buttonStyle(.plain).padding(.top,22)
                 }
                 if !live.active && !account.busy && !session.starting {
@@ -235,9 +244,11 @@ struct GlideHome: View {
                 content.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
-        .multilineTextAlignment(.center).foregroundStyle(ink).tint(blue)
-        .background(LinearGradient(colors:[Color(red:0.88,green:0.94,blue:1),Color(red:0.98,green:0.99,blue:1)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
-        .preferredColorScheme(.light)
+        .multilineTextAlignment(.center).foregroundStyle(ink).tint(accent)
+        .background(LinearGradient(colors:[
+            Color(light:Color(red:0.88,green:0.94,blue:1),dark:Color(red:0.06,green:0.11,blue:0.21)),
+            Color(light:Color(red:0.98,green:0.99,blue:1),dark:Color(red:0.02,green:0.03,blue:0.07))
+        ],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
         .sensoryFeedback(.impact(weight:.light,intensity:0.75),trigger:live.connected) { was, now in !was && now }
         .sensoryFeedback(.impact(weight:.medium,intensity:0.85),trigger:live.connected) { was, now in was && !now }
         .onChange(of:live.note) { _, note in if note == nil { showReply = false } }
