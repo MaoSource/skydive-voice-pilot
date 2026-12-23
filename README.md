@@ -17,7 +17,7 @@
 Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 76**<br>
+> **Unofficial iOS client · v0.30.0 · Build 77**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -76,6 +76,8 @@ open CellUseDemo.xcodeproj
 ```
 
 The [build script](Scripts/build-macos.sh) fetches the pinned dependencies, builds the Rust bridge, generates the Xcode project, compiles an unsigned device build, and runs the Swift package tests. Select the **CellUseDemo** scheme and your iPhone in Xcode. Choose **Product → Run** to sign and install **Skydive**.
+
+For TestFlight, raise `CFBundleVersion` in the three Info.plist files, then run `bash Scripts/archive-testflight.sh --update-signing`. It exports and checks a signed IPA in `.build/testflight/export` and uploads nothing. The flag lets Xcode create the distribution certificate and profiles in your developer account. App Store Connect asks about encryption for each build: the app includes its own standard encryption libraries (rustls and BoringSSL) as well as Apple’s.
 
 ## Languages
 
