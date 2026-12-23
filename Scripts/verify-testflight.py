@@ -30,6 +30,10 @@ def verify(app):
     source = plistlib.loads((root / 'Config/Info.plist').read_bytes())
     check(version == (source['CFBundleShortVersionString'], source['CFBundleVersion']), 'App version differs from Config/Info.plist')
     check((app / 'PrivacyInfo.xcprivacy').is_file(), 'The app has no privacy manifest')
+    # App Store Connect rejects a build without these, even for APIs only WebRTC references.
+    for key in ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription',
+                'NSPhotoLibraryAddUsageDescription', 'NSLocalNetworkUsageDescription']:
+        check(info.get(key), f'Missing {key}')
     check(not list(app.rglob('*.debug.dylib')), 'This is a debug build')
     extensions = sorted((app / 'PlugIns').glob('*.appex'))
     check([e.stem for e in extensions] == ['GlideTunnel', 'SkydiveActivity'], 'An extension is missing')
