@@ -88,6 +88,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let start = ProcessInfo.processInfo.systemUptime
         noteExpiry?.cancel()
         note = next
+        // Anything the assistant says may be a question. Its progress labels show that it works.
+        if let next, arrival != nil {
+            if next.kind == .progress { autoContinue.heard(at:start) } else { autoContinue.spoke() }
+        }
         if let next, next.needsAlert, arrival != nil {
             lastServerReplyAt = start
         }
@@ -212,6 +216,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var scrollInFlight = false
     private var feedback = NavigationFeedback()
     private var chain = TapChain()
+    private var autoContinue = AutoContinue()
+    /// Nil unless the person turned on long tasks.
+    @ObservationIgnored private var phrase: Data?
     /// The next command is another tap, so its predecessor needn't wait for animations.
     private var tapFollows = false
     @ObservationIgnored private var renderer: SkydiveRenderer?
@@ -555,6 +562,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let id = generation
         feedback = NavigationFeedback()
         chain = TapChain()
+        autoContinue = AutoContinue(); phrase = nil
         renderer = nil
         diagnostics.start(at:origin,tappedAt:tappedAt)
         usageAccount = account
@@ -651,6 +659,15 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         connected = true
         resume(model)
         try Task.checkCancellation()
+        if !car, UserDefaults.standard.bool(forKey:KeepGoing.key) {
+            let id = generation, text = String(localized:"Continue. Keep going with the task.")
+            Task { [weak self] in
+                let made = await ContinueVoice().phrase(text,language:ReplyReader.language(of:text))
+                guard let self, self.generation == id, self.active else { return }
+                self.phrase = made
+                if made == nil { self.diagnostics.continued(failed:true) }
+            }
+        }
         let (signals,signal) = AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
         model.liveFrameSignal = signal
         // Also check for disconnection or a stalled stream without new frames.
@@ -720,6 +737,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     frameTime = .distantPast
                 case .ready:
+                    askToContinue()
                     guard let f = frame, f.metadata.receivedAt > processed else { continue }
                     let stamp = f.metadata.receivedAt
                     let prior = model.previousFrameTime
@@ -813,6 +831,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     if let reply = cmd.note {
                         if reply.kind == .done {
                             // Suppress routine action confirmations; acknowledge silently.
+                            assistantStopped()
                         } else {
                             if let prior = batchReply, reply.kind == .reply {
                                 batchReply = prior.appending(reply)
@@ -890,6 +909,23 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         upright(f) && screenSize(f) == originalSize && (0...1.5).contains(-f.metadata.receivedAt.timeIntervalSinceNow)
     }
 
+    /// The assistant ends a long task with [done], for example when the user says stop.
+    private func assistantStopped() {
+        autoContinue.spoke()
+        guard phrase != nil else { return }
+        diagnostics.assistantStopped()
+        display(SessionNote(.progress,String(localized:"Stopped. No more reminders.")))
+    }
+
+    private func askToContinue() {
+        guard let phrase else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard autoContinue.due(at:now,clear:streaming && !car && !checking && !touching && leftApp && issue == nil && feedback.pending == nil) else { return }
+        guard capture?.addPhrase(phrase) == true else { diagnostics.continued(failed:true); return }
+        diagnostics.continued()
+        display(SessionNote(.progress,String(localized:"Asked the assistant to keep going.")))
+    }
+
     /// Compare the newest frame with the view the assistant relied on. The last button
     /// may still be fading, so look again for a moment.
     private func steady(_ point: CGPoint, _ model: ProbeModel) async -> Bool {
@@ -928,7 +964,12 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             failure = .serviceEnded
             throw GlideError("Skydive ended the session.")
         case "computer.commands": diagnostics.batch()
-        default: return
+        default:
+            let type = event["type"] as? String
+            diagnostics.serverEvent(type)
+            // The service has taken in something spoken.
+            if type == "input.accepted" { autoContinue.listened(at:arrival) }
+            return
         }
         var results = [[String:Any]]()
         let updates = (event["updates"] as? [[String:Any]] ?? []).filter { $0["op"] as? String == "ready" }
@@ -964,6 +1005,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     if let reply {
                         if reply.kind == .done {
                             // Suppress routine action confirmations; acknowledge silently.
+                            assistantStopped()
                         } else {
                             if let prior = batchReply, reply.kind == .reply {
                                 batchReply = prior.appending(reply)
@@ -1271,6 +1313,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 diagnostics.record(actionKind,outcome,since:began,arrival:arrival,scroll:scrollStep,
                                    link:linkPath,pickupMs:pickupMs,serviceMs:serviceMs)
                 if inputs > before && streaming {
+                    autoContinue.acted(at:ProcessInfo.processInfo.systemUptime)
                     activity.performedAction()
                     lastHelp = nil
                     if note?.kind == .help || note?.kind == .done { display(nil) }

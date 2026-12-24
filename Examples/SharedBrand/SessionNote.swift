@@ -80,7 +80,8 @@ struct SessionNote: Codable, Hashable, Sendable {
                   || tool.caseInsensitiveCompare("text") == .orderedSame else { return nil }
         guard let reply = SessionNote(.reply,(ink["text"] ?? body["text"]) as? String) else { return nil }
         for (prefix,kind) in [("[done]",Kind.done),("[help]",.help)] where reply.text.lowercased().hasPrefix(prefix) {
-            return SessionNote(kind,String(reply.text.dropFirst(prefix.count)))
+            // A bare [done] still says that a long task is over.
+            return SessionNote(kind,String(reply.text.dropFirst(prefix.count))) ?? (kind == .done ? SessionNote(.done,"Done") : nil)
         }
         return reply
     }

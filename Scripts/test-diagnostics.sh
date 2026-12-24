@@ -21,6 +21,7 @@ import Foundation
         d.input(frames:96000,forwarded:95000,signal:false,status:0)
         d.render(since:now,skipped:true,moving:true)
         d.tapFrame(delay:0.25)
+        for type in ["turn.done","turn.done","input.accepted","input.accepted","SECRET words","SECRET"] { d.serverEvent(type) }
         d.batch()
         d.navigationFrame(delay:0.75)
         d.navigationTimeout()
@@ -44,6 +45,7 @@ import Foundation
         precondition(r.performance?.tapFrames == 1 && r.performance?.tapDelayMs == 250 && r.performance?.movingFrames == 1 && r.performance?.settleLimitHits == 1)
         precondition(r.performance?.skipped == 1 && r.performance?.batches == 1)
         precondition(r.performance?.navigationFrames == 1 && r.performance?.navigationDelayMs == 750 && r.performance?.navigationTimeouts == 1)
+        precondition(r.serverEvents?.map(\.type) == ["turn.done","input.accepted","input.accepted","other"])
         precondition(r.actions.first?.kind == .text && r.actions.last?.kind == .unknown)
         precondition(r.accepted == 1 && r.declined == 1 && r.interruptions == 1)
         precondition(r.meanFrameAgeMs == 150 && r.stalls == 1 && r.pauses == 1 && r.end == .channelClosed)

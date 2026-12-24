@@ -5502,6 +5502,56 @@
           }
         }
       }
+    },
+    "Asked the assistant to keep going.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已提醒助手继续。"
+          }
+        }
+      }
+    },
+    "Keep going on long tasks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长任务自动继续"
+          }
+        }
+      }
+    },
+    "If the assistant goes quiet in the middle of a long task, such as a game, Skydive asks it to go on. This uses more of your account limits. Changes apply from the next session. iPhone screen only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩游戏这类长任务做到一半停住时，Skydive 会提醒助手继续。这会消耗更多账户额度。更改从下次会话开始生效，仅用于 iPhone 屏幕。"
+          }
+        }
+      }
+    },
+    "Stopped. No more reminders.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止，不再提醒。"
+          }
+        }
+      }
+    },
+    "Continue. Keep going with the task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续，接着做刚才的任务。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

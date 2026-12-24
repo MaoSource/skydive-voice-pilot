@@ -129,5 +129,27 @@ int main(void) {
     puts("20 ms PCM windows, split callbacks, clipping, quiet and short bursts passed");
 }
 C
+cat > "$tmp/mix.c" <<'C'
+#include "VoiceMix.h"
+#include <assert.h>
+#include <stdio.h>
+static VoiceMix v;
+int main(void) {
+    int16_t phrase[5] = {100,-100,30000,-30000,7}, mic[3] = {1,1,10000};
+    voiceAdd(&v,mic,3);
+    assert(mic[0]==1 && mic[2]==10000);
+    assert(!voiceStart(&v,phrase,0) && !voiceStart(&v,phrase,VoiceCapacity+1));
+    assert(voiceStart(&v,phrase,5) && !voiceStart(&v,phrase,5));
+    voiceAdd(&v,mic,3);
+    assert(mic[0]==101 && mic[1]==-99 && mic[2]==INT16_MAX);
+    int16_t next[3] = {-10000,1,5};
+    voiceAdd(&v,next,3);
+    assert(next[0]==INT16_MIN && next[1]==8 && next[2]==5);
+    assert(voiceStart(&v,phrase,5));
+    puts("Phrase over live microphone, clipping, split callbacks and reuse passed");
+}
+C
+cc -std=c11 -IExamples/CellUseDemo "$tmp/mix.c" -o "$tmp/mix"
+"$tmp/mix"
 cc -std=c11 -IExamples/CellUseDemo "$tmp/wave.c" -o "$tmp/wave"
 "$tmp/wave"

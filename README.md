@@ -121,6 +121,10 @@ Video controls often hide before Skydive has seen them. For buttons such as full
 
 On the iPhone’s screen, Skydive can also zoom, rotate, drag with two fingers, and hold one finger down while another taps. Try “Zoom in on the map”, “Turn the map around” or “Show the map in 3D”. If a session stops or loses its connection during a gesture, it lifts both fingers first when it still can. Some apps ignore a second finger while the first is busy. These gestures aren’t available on CarPlay.
 
+## Long tasks
+
+Ask Skydive to play an offline game or work through a long list, and it keeps going until it is done or you stop it. The assistant can still go quiet after a few minutes. Turn on **Settings → Keep going on long tasks** to let Skydive ask it to go on. This is experimental. After about 12 quiet seconds, Skydive adds a short synthetic phrase to the audio it sends to OpenAI. You don’t hear it, and your own voice still gets through. Skydive stays silent if the assistant has just answered or asked you something, and gives up after three tries. After you speak, Skydive reminds the assistant only once it has been working again for a while. If it starts again anyway, pause or stop the session. Long sessions use more of your account limits. Many online games forbid automated play.
+
 ## Approving actions
 
 **Settings → Approving actions** decides what Skydive may do on the iPhone or CarPlay without asking:

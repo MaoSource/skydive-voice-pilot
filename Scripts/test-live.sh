@@ -76,7 +76,7 @@ for (prefix,kind) in [("[done]",SessionNote.Kind.done),("[help]",.help)] {
     let result = SessionNote.ink(["type":"computer.ink","tool":"text1","text":prefix+" Test"])
     precondition(result?.kind == kind && result?.text == "Test")
 }
-precondition(SessionNote.ink(["type":"computer.ink","tool":"text1","text":"[done]"]) == nil)
+precondition(SessionNote.ink(["type":"computer.ink","tool":"text1","text":"[done]"])?.kind == .done)
 precondition(SessionNote.ink(["type":"computer.ink","ink":["tool":"text1","text":"hi"]])?.text == "hi")
 precondition(SessionNote.ink(["type":"computer.ink","tool":"text","text":"hi"])?.text == "hi")
 precondition(SessionNote.ink(["type":"computer.ink","tool":"TEXT1","text":"hi"])?.text == "hi")
@@ -144,6 +144,9 @@ precondition(sending.permits(arrival:13))
 // The phone and CarPlay prompts must both carry the chosen rules.
 let prompts = try String(contentsOfFile:"Examples/CellUseDemo/GlideAccount.swift",encoding:.utf8)
 precondition(prompts.components(separatedBy:"\\(approval.rules)").count == 3)
+// On the iPhone, silence must not end a game. CarPlay still waits.
+precondition(prompts.components(separatedBy:"silence means keep going").count == 2)
+precondition(prompts.components(separatedBy:"silence or task completion means wait").count == 2)
 // Missing or unknown settings never grant full access. Every mode keeps the fixed limits.
 precondition(ActionApproval(stored:nil) == .risky && ActionApproval(stored:"ask") == .risky && ActionApproval(stored:"full") == .full)
 precondition(Set(ActionApproval.allCases.map(\.rules)).count == 2)
@@ -308,6 +311,44 @@ precondition(feedback.canSample(previous:lift-0.1,frame:lift+0.15))
 precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.15))
 precondition(feedback.ready(previous:lift+0.15,frame:lift+0.3))
 precondition(!feedback.accepts(arrival:20,kind:"computer.click"))
+// The end of a long task must be understood, with or without words.
+for text in ["[done]","[done] Stopped"] {
+    precondition(SessionNote.ink(["type":"computer.ink","ink":["tool":"text1","text":text]])?.kind == .done)
+}
+precondition(SessionNote.ink(["type":"computer.ink","ink":["tool":"text1","text":"[help]"]]) == nil)
+// Swipes already on their way after a stop don't bring the reminders back.
+var halted = AutoContinue()
+for i in 0..<60 { halted.acted(at:Double(i)) }
+halted.spoke()
+for i in 60..<66 { halted.acted(at:Double(i)) }
+precondition(!halted.due(at:78,clear:true) && !halted.due(at:300,clear:true))
+// Speech from the person ends the reminders until there is more work. The reminder itself doesn't.
+var spokenStop = AutoContinue()
+for i in 0..<60 { spokenStop.acted(at:Double(i)) }
+spokenStop.listened(at:60)
+for i in 60..<66 { spokenStop.acted(at:Double(i)) }
+precondition(!spokenStop.due(at:200,clear:true))
+for i in 200..<230 { spokenStop.acted(at:Double(i)) }
+precondition(spokenStop.due(at:242,clear:true))
+spokenStop.listened(at:245)
+precondition(spokenStop.due(at:254,clear:true)) // Heard but ignored: remind again.
+spokenStop.listened(at:257); spokenStop.listened(at:258) // Then the person speaks.
+precondition(!spokenStop.due(at:300,clear:true))
+// Ask the assistant to go on only after a long stretch, never over a question, three times at most.
+var going = AutoContinue()
+for i in 0..<29 { going.acted(at:Double(i)) }
+precondition(!going.due(at:100,clear:true)) // A short task.
+going.acted(at:29)
+precondition(!going.due(at:40,clear:true) && !going.due(at:42,clear:false) && going.due(at:42,clear:true))
+precondition(!going.due(at:43,clear:true) && going.due(at:55,clear:true) && going.due(at:68,clear:true) && !going.due(at:500,clear:true))
+for i in 0..<30 { going.acted(at:600+Double(i)) }
+going.heard(at:640)
+precondition(!going.due(at:645,clear:true) && going.due(at:653,clear:true)) // Progress labels count as life.
+for i in 0..<30 { going.acted(at:700+Double(i)) }
+going.spoke()
+precondition(!going.due(at:900,clear:true)) // Perhaps a question.
+going.acted(at:901)
+precondition(!going.due(at:1000,clear:true))
 // After a refusal, the rest of the run is refused too, however late it arrives.
 var cut = NavigationFeedback()
 cut.began(at:Date(),tap:true); cut.published(at:10)

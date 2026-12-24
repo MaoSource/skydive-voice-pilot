@@ -341,6 +341,7 @@ private struct SkydiveSettings: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("skydive.shareConsent.v2") private var consent = false
     @AppStorage("launch.disabled") private var launchDisabled = false
+    @AppStorage(KeepGoing.key) private var keepGoing = false
     @AppStorage(ActionApproval.key) private var approval = ActionApproval.risky.rawValue
     @State private var confirmFullAccess = false
     @AppStorage("launch.alarmRoutine") private var alarmRoutine = false
@@ -423,6 +424,11 @@ private struct SkydiveSettings: View {
                     Button("Allow full access",role:.destructive) { approval = ActionApproval.full.rawValue }
                 } message: {
                     Text("Skydive will send, call, post, delete and change settings without asking you first. A misheard request may not be reversible.")
+                }
+                Section {
+                    Toggle("Keep going on long tasks",isOn:$keepGoing)
+                } footer: {
+                    Text("If the assistant goes quiet in the middle of a long task, such as a game, Skydive asks it to go on. This uses more of your account limits. Changes apply from the next session. iPhone screen only.")
                 }
                 Section {
                     Toggle("Open apps directly",isOn:Binding(get:{ !launchDisabled },set:{ launchDisabled = !$0 }))

@@ -63,6 +63,9 @@ struct GlideReport: Codable, Sendable {
         var pickupMs: Int?
         var serviceMs: Int?
     }
+    /// The kinds of messages Skydive doesn't handle, without their content.
+    struct ServerEvent: Codable { let atMs: Int; let type: String }
+    var serverEvents: [ServerEvent]?
     // Never persist event identifiers, free-form messages or server payloads.
     var serviceCode: String?
     var errorReferencesLastReply: Bool?
@@ -91,6 +94,10 @@ struct GlideReport: Codable, Sendable {
         var tapDelayMs: Int?
         var settledTaps: Int?
         var chainedTaps: Int?
+        /// When Skydive asked the assistant to go on.
+        var continuedAtMs: [Int]?
+        /// When the assistant said that a long task was over.
+        var stoppedAtMs: [Int]?
         var movingFrames: Int?
         var settleLimitHits: Int?
         var navigationFrames: Int?
@@ -288,6 +295,26 @@ struct GlideReport: Codable, Sendable {
         report.actions[index].movedMs = moved.map { Int(max(0,$0)*1000) }
         if let delay { report.actions[index].screenMs = Int(max(0,delay)*1000) }
         else { report.actions[index].timedOut = true }
+    }
+    func serverEvent(_ type: String?) {
+        // Names only. Anything that doesn't look like one could be content.
+        let name = type.flatMap { $0.range(of:"^[a-z][a-z_.]{0,59}$",options:.regularExpression) == nil ? nil : $0 } ?? "other"
+        var events = report.serverEvents ?? []
+        // Streams of the same message count once. Each accepted input matters.
+        if events.last?.type == name, name != "input.accepted" { return }
+        if events.count >= 200 { events.removeFirst() }
+        events.append(.init(atMs:elapsed,type:name))
+        report.serverEvents = events
+    }
+    func assistantStopped() {
+        let earlier = report.performance?.stoppedAtMs ?? []
+        report.performance?.stoppedAtMs = earlier + [elapsed]
+    }
+    func continued(failed: Bool = false) {
+        // -1 records that the phrase couldn't be made or sent.
+        let at = failed ? -1 : elapsed
+        let earlier = report.performance?.continuedAtMs ?? []
+        report.performance?.continuedAtMs = earlier + [at]
     }
     func chainedTap() {
         let count = report.performance?.chainedTaps ?? 0

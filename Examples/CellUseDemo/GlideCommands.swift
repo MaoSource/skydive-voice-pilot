@@ -383,6 +383,38 @@ struct NavigationFeedback {
     mutating func refused(at time: Double) { refusedUntil = time+0.35 }
 }
 
+// The service ends a long turn after some minutes. If the assistant was busy and then
+// goes quiet, ask it to go on, but never while it may be waiting for an answer.
+struct AutoContinue {
+    static let busy = 30, limit = 3, wait = 12.0
+    private var inputs = 0, tries = 0
+    private var last = -Double.infinity
+    private var asked = false
+    private var reminded = -Double.infinity
+
+    /// The service took in speech. The first time soon after a reminder, that is the
+    /// reminder. Otherwise the person spoke: if little happens afterwards, they
+    /// probably said stop, so only a new long stretch of work counts again.
+    mutating func listened(at time: Double) {
+        if time >= reminded, time-reminded < 8 { reminded = -.infinity } else { spoke() }
+    }
+
+    mutating func acted(at now: Double) {
+        inputs += 1; last = now; asked = false
+        if inputs >= Self.busy { tries = 0 }
+    }
+    /// A sign of life without input, such as a progress label.
+    mutating func heard(at now: Double) { last = max(last,now) }
+    /// The assistant said or asked something. Only a new long stretch of work counts again.
+    mutating func spoke() { asked = true; inputs = 0; tries = 0 }
+
+    mutating func due(at now: Double, clear: Bool) -> Bool {
+        guard clear, !asked, inputs >= Self.busy || tries > 0, tries < Self.limit, now-last >= Self.wait else { return false }
+        tries += 1; inputs = 0; last = now; reminded = now
+        return true
+    }
+}
+
 // The assistant may send a run of taps, such as the digits of a number, before it has
 // seen the first one work. They all rely on the view before the first tap, so they may
 // go only while the screen still looks like that. One refusal ends the whole run.
