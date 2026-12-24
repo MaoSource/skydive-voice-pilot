@@ -386,30 +386,44 @@ struct NavigationFeedback {
 // The service ends a long turn after some minutes. If the assistant was busy and then
 // goes quiet, ask it to go on, but never while it may be waiting for an answer.
 struct AutoContinue {
-    static let busy = 30, limit = 3, wait = 12.0
+    /// Inputs that make a task long, and that show it has started again after a stop.
+    /// A swipe counts as three.
+    static let busy = 30, again = 10
+    /// Quiet seconds before each reminder. The later ones are for an assistant that ignores the first.
+    static let waits = [8.0,12,12,30,60]
     private var inputs = 0, tries = 0
     private var last = -Double.infinity
-    private var asked = false
+    private var asked = false, armed = false, known = false
     private var reminded = -Double.infinity
+    private var speech: Double?
+    private var since = 0
 
-    /// The service took in speech. The first time soon after a reminder, that is the
-    /// reminder. Otherwise the person spoke: if little happens afterwards, they
-    /// probably said stop, so only a new long stretch of work counts again.
+    /// Several reminders brought nothing.
+    var ignored: Bool { tries > 3 }
+
+    /// The service took in speech. Soon after a reminder, that is the reminder. It also
+    /// reports this in the middle of normal work, so wait and see: after a stop, only
+    /// inputs already on their way still arrive.
     mutating func listened(at time: Double) {
-        if time >= reminded, time-reminded < 8 { reminded = -.infinity } else { spoke() }
+        if time >= reminded, time-reminded < 8 { return }
+        if armed { speech = time; since = 0 } else if !known { spoke() }
     }
 
     mutating func acted(at now: Double) {
         inputs += 1; last = now; asked = false
-        if inputs >= Self.busy { tries = 0 }
+        if let speech {
+            since += 1
+            if since >= 4, now-speech >= 3 { self.speech = nil }
+        }
+        if inputs >= (known ? Self.again : Self.busy) { armed = true; known = true; tries = 0 }
     }
     /// A sign of life without input, such as a progress label.
     mutating func heard(at now: Double) { last = max(last,now) }
-    /// The assistant said or asked something. Only a new long stretch of work counts again.
-    mutating func spoke() { asked = true; inputs = 0; tries = 0 }
+    /// The assistant said or asked something, or ended the task. Only new work counts again.
+    mutating func spoke() { asked = true; armed = false; inputs = 0; tries = 0; speech = nil }
 
     mutating func due(at now: Double, clear: Bool) -> Bool {
-        guard clear, !asked, inputs >= Self.busy || tries > 0, tries < Self.limit, now-last >= Self.wait else { return false }
+        guard clear, armed, !asked, speech == nil, tries < Self.waits.count, now-last >= Self.waits[tries] else { return false }
         tries += 1; inputs = 0; last = now; reminded = now
         return true
     }

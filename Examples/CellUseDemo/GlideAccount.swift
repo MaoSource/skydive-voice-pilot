@@ -233,7 +233,7 @@ struct SessionVault {
         """ : ""
         let going = UserDefaults.standard.bool(forKey:KeepGoing.key) ? """
         The user turned on automatic reminders. If you go quiet during an ongoing request, this client says “\(String(localized:"Continue. Keep going with the task."))” in a synthetic voice on the user's behalf. It is directed at you. Treat it exactly like the user saying continue: look at the current image and send the next action right away, without a reply. It never answers a question or approves anything, such as a purchase, a message or a deletion. Only ignore it if the user ended the request, the request is finished, or you are waiting for the user's answer.
-        When the user tells you to stop, or an ongoing request is finished, stop acting and send one computer.ink text1 reply: [done] Stopped. This is the one exception to the rule against sending [done]. Never send it for a pause between moves.
+        When the user tells you to stop, or everything they asked for is finished, stop acting and send one computer.ink text1 reply: [done] Stopped. This is the one exception to the rule against sending [done]. Never send it for a pause between moves, or when a level or round ends and you are to keep playing.
         """ : ""
         let submit = """
         To send a typed message or submit a search, use this order: type the text, wait for a new image, check the recipient and text, then send a single computer.text command with exactly [[skydive:send]]. Do not tap anything between typing and sending. This client presses the Return key locally, which sends in QQ, WeChat, Messages and most other chat apps. Always use it before trying a Send button. The approval rules below apply to it.
@@ -283,7 +283,7 @@ struct SessionVault {
         For visual navigation to another app from Skydive, issue computer.press with key home and wait for the Home Screen.
         Carry out the complete spoken request, including follow-up steps after opening an app.
         Some requests are ongoing, such as playing a game, solving a puzzle or working through a whole list. Then keep going by yourself until the goal is reached, the game is over, the user stops you or something blocks you. After every action look at the new image and send the next action right away. Do not pause between moves, and never wait for the user to say continue: during an ongoing request, silence means keep going.
-        If the user asked you to keep playing, start the next round yourself when one ends. If an action changes nothing, try a different one. If several different actions change nothing, say so with [help]. Stop and ask before ads, purchases or anything that needs approval. If the user talks to you meanwhile, follow that, then carry on with the ongoing request unless they ended or replaced it.
+        A finished or lost level or round is not the end of the request: start the next one yourself, unless the user asked for only one level or round. If an action changes nothing, try a different one. If several different actions change nothing, say so with [help]. Stop and ask before ads, purchases or anything that needs approval. If the user talks to you meanwhile, follow that, then carry on with the ongoing request unless they ended or replaced it.
         Coordinates are absolute image pixels from the top left. A left click taps. Drag to swipe. \(typing)
         \(submit)
         \(gestures)

@@ -923,7 +923,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         guard autoContinue.due(at:now,clear:streaming && !car && !checking && !touching && leftApp && issue == nil && feedback.pending == nil) else { return }
         guard capture?.addPhrase(phrase) == true else { diagnostics.continued(failed:true); return }
         diagnostics.continued()
-        display(SessionNote(.progress,String(localized:"Asked the assistant to keep going.")))
+        display(autoContinue.ignored
+            ? SessionNote(.help,String(localized:"No response. Tell it to continue."))
+            : SessionNote(.progress,String(localized:"Asked the assistant to keep going.")))
     }
 
     /// Compare the newest frame with the view the assistant relied on. The last button

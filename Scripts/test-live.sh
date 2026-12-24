@@ -322,33 +322,44 @@ for i in 0..<60 { halted.acted(at:Double(i)) }
 halted.spoke()
 for i in 60..<66 { halted.acted(at:Double(i)) }
 precondition(!halted.due(at:78,clear:true) && !halted.due(at:300,clear:true))
-// Speech from the person ends the reminders until there is more work. The reminder itself doesn't.
-var spokenStop = AutoContinue()
-for i in 0..<60 { spokenStop.acted(at:Double(i)) }
+// Speech from the person ends the reminders while only leftover swipes arrive.
+func worked(_ times: [Double]) -> AutoContinue { var a = AutoContinue(); for t in times { a.acted(at:t) }; return a }
+let minute = (0..<60).map(Double.init)
+var spokenStop = worked(minute)
 spokenStop.listened(at:60)
-for i in 60..<66 { spokenStop.acted(at:Double(i)) }
+for i in 0..<6 { spokenStop.acted(at:60.2+Double(i)*0.3) }
 precondition(!spokenStop.due(at:200,clear:true))
-for i in 200..<230 { spokenStop.acted(at:Double(i)) }
-precondition(spokenStop.due(at:242,clear:true))
-spokenStop.listened(at:245)
-precondition(spokenStop.due(at:254,clear:true)) // Heard but ignored: remind again.
-spokenStop.listened(at:257); spokenStop.listened(at:258) // Then the person speaks.
-precondition(!spokenStop.due(at:300,clear:true))
-// Ask the assistant to go on only after a long stretch, never over a question, three times at most.
+// The service also reports speech during normal play. Work that goes on isn't a stop.
+var playing = worked(minute)
+playing.listened(at:60)
+for t in [60.4,62.4,62.5,62.6,63.6,63.7] { playing.acted(at:t) }
+precondition(!playing.due(at:71,clear:true) && playing.due(at:71.8,clear:true))
+playing.listened(at:73); playing.listened(at:74) // Its own reminder, reported twice.
+precondition(playing.due(at:84,clear:true))
+// After a stop or an answer, a few inputs change nothing, but real work counts again.
+var restarted = worked(minute)
+restarted.spoke()
+for i in 0..<9 { restarted.acted(at:70+Double(i)) }
+precondition(!restarted.due(at:300,clear:true))
+restarted.acted(at:301)
+precondition(restarted.due(at:309,clear:true))
+// Ask only after a long stretch, never over a question, and less often if ignored.
 var going = AutoContinue()
 for i in 0..<29 { going.acted(at:Double(i)) }
+going.listened(at:28.5)
 precondition(!going.due(at:100,clear:true)) // A short task.
-going.acted(at:29)
-precondition(!going.due(at:40,clear:true) && !going.due(at:42,clear:false) && going.due(at:42,clear:true))
-precondition(!going.due(at:43,clear:true) && going.due(at:55,clear:true) && going.due(at:68,clear:true) && !going.due(at:500,clear:true))
-for i in 0..<30 { going.acted(at:600+Double(i)) }
-going.heard(at:640)
-precondition(!going.due(at:645,clear:true) && going.due(at:653,clear:true)) // Progress labels count as life.
-for i in 0..<30 { going.acted(at:700+Double(i)) }
+going = worked((0..<30).map(Double.init))
+precondition(!going.due(at:36,clear:true) && !going.due(at:37,clear:false) && going.due(at:37,clear:true))
+precondition(!going.due(at:48,clear:true) && going.due(at:49,clear:true) && going.due(at:61,clear:true) && !going.ignored)
+precondition(!going.due(at:90,clear:true) && going.due(at:91,clear:true) && going.ignored)
+precondition(!going.due(at:150,clear:true) && going.due(at:151,clear:true) && !going.due(at:5000,clear:true))
+for i in 0..<10 { going.acted(at:6000+Double(i)) }
+going.heard(at:6015)
+precondition(!going.ignored && !going.due(at:6022,clear:true) && going.due(at:6023,clear:true)) // Progress labels count as life.
 going.spoke()
-precondition(!going.due(at:900,clear:true)) // Perhaps a question.
-going.acted(at:901)
-precondition(!going.due(at:1000,clear:true))
+precondition(!going.due(at:9000,clear:true)) // Perhaps a question.
+going.acted(at:9001)
+precondition(!going.due(at:9100,clear:true))
 // After a refusal, the rest of the run is refused too, however late it arrives.
 var cut = NavigationFeedback()
 cut.began(at:Date(),tap:true); cut.published(at:10)

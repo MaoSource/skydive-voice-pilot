@@ -96,6 +96,8 @@ struct GlideReport: Codable, Sendable {
         var chainedTaps: Int?
         /// When Skydive asked the assistant to go on.
         var continuedAtMs: [Int]?
+        /// Start and length of each stretch of 8 seconds or more between two inputs.
+        var quietMs: [[Int]]?
         /// When the assistant said that a long task was over.
         var stoppedAtMs: [Int]?
         var movingFrames: Int?
@@ -373,6 +375,10 @@ struct GlideReport: Codable, Sendable {
         case .accepted:
             report.accepted += 1
             if report.performance?.firstInputMs == nil { report.performance?.firstInputMs = at }
+            if let before = report.performance?.lastInputMs, at-before >= 8000 {
+                let earlier = report.performance?.quietMs ?? []
+                if earlier.count < 200 { report.performance?.quietMs = earlier + [[before,at-before]] }
+            }
             report.performance?.lastInputMs = end
         case .processed, .ended: break
         default: report.declined += 1

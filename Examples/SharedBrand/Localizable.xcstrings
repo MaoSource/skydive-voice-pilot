@@ -5533,6 +5533,16 @@
         }
       }
     },
+    "No response. Tell it to continue.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助手没反应，请说“继续”。"
+          }
+        }
+      }
+    },
     "Stopped. No more reminders.": {
       "localizations": {
         "zh-Hans": {
