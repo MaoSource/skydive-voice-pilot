@@ -724,12 +724,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     let pending = feedback.pending
                     let scroll = feedback.vertical ? pending : nil
                     let result = await renderer.prepare(f.image,time:stamp,compareWith:compare ? frameTime : nil,
-                                                        scrollEnded:scroll,tapTarget:feedback.target,reference:frameTime)
+                                                        scrollEnded:scroll,tapTarget:feedback.target,reference:frameTime,
+                                                        tapEnded:feedback.tap ? pending : nil,recorded:f.recorded)
                     guard !Task.isCancelled, before == transition, streaming,
                           leftApp == model.backgrounded, stamp > shareAfter,
                           model.inputReady, model.session?.id == device?.id,
                           data.readyState == .open, valid(f), model.latestFrame.map(valid) == true else { continue }
-                    guard !scrollInFlight, pending == feedback.pending, let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged) else { continue }
+                    guard !scrollInFlight, pending == feedback.pending, let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged,settled:result.settled) else { continue }
                     pacing.rendered(duplicate:result.duplicate)
                     if result.moving {
                         processed = stamp
@@ -748,7 +749,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         timeStampNs:Int64(ProcessInfo.processInfo.systemUptime*1e9))
                     source.capturer(capturer,didCapture:rtc)
                     if let lift = feedback.pending {
-                        if feedback.tap { diagnostics.tapFrame(delay:Date().timeIntervalSince(lift)) }
+                        if feedback.tap { diagnostics.tapFrame(delay:Date().timeIntervalSince(lift),settled:result.settled,moved:result.stillSince?.timeIntervalSince(lift)) }
                         else { diagnostics.navigationFrame(delay:Date().timeIntervalSince(lift)) }
                         feedback.published(at:ProcessInfo.processInfo.systemUptime)
                     }

@@ -78,6 +78,56 @@ import Foundation
         precondition(shifted?.switchChanged == false)
         let unrelated = await renderer.prepare(picture(false,row:20,green:true),time:tick+0.8,compareWith:nil,tapTarget:CGPoint(x:0.88,y:0.3),reference:tick+0.6)
         precondition(unrelated?.switchChanged == false)
+        // Taps seen in recorded frames: (delay, first row, settled).
+        func tap(_ at: Date, _ frames: [(Double,Int,Bool)], recorded: Bool = true, green: Bool = false) async {
+            _ = await renderer.prepare(picture(false),time:at-0.1,compareWith:nil)
+            for (delay,row,expected) in frames {
+                let f = await renderer.prepare(picture(false,row:row),time:at+delay,compareWith:nil,
+                    tapTarget:CGPoint(x:0.5,y:0.5),reference:at-0.1,tapEnded:at,recorded:recorded)
+                precondition(f?.settled == expected,"\(delay) \(row)")
+            }
+        }
+        // A small change, such as a highlighted row, must hold for 0.2 s.
+        await tap(t+10,[(0.05,0,false),(0.11,40,false),(0.24,40,false),(0.32,40,true)])
+        await tap(t+11,[(0.05,0,false),(0.15,0,false),(0.38,0,false)]) // No answer.
+        await tap(t+12,[(0.05,20,false),(0.12,30,false),(0.24,40,false),(0.36,50,false)]) // Still moving.
+        await tap(t+13,[(0.05,40,false),(0.3,40,false)],recorded:false)
+        // A new screen goes after 0.12 s; a slow fade never counts as still.
+        func gray(_ level: Double) -> CGImage {
+            let c = CGContext(data:nil,width:64,height:128,bitsPerComponent:8,bytesPerRow:256,
+                              space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.setFillColor(CGColor(gray:level,alpha:1)); c.fill(CGRect(x:0,y:0,width:64,height:128))
+            return c.makeImage()!
+        }
+        for (start,steps) in [(t+14,[(0.05,0.9,false),(0.11,0.9,false),(0.18,0.9,true)]),
+                              (t+15,[(0.05,0.60,false),(0.11,0.64,false),(0.18,0.68,false),(0.24,0.72,false),(0.30,0.76,false)])] {
+            _ = await renderer.prepare(picture(false),time:start-0.1,compareWith:nil)
+            for (delay,level,expected) in steps {
+                let f = await renderer.prepare(gray(level),time:start+delay,compareWith:nil,
+                    tapTarget:CGPoint(x:0.5,y:0.5),reference:start-0.1,tapEnded:start,recorded:true)
+                precondition(f?.settled == expected,"\(delay) \(level)")
+            }
+        }
+        // A switch is still seen when an earlier frame was looked at first.
+        let press = t+16
+        _ = await renderer.prepare(picture(false),time:press-0.1,compareWith:nil)
+        for (delay,green) in [(0.05,false),(0.15,true)] {
+            let f = await renderer.prepare(picture(false,green:green),time:press+delay,compareWith:nil,
+                tapTarget:point,reference:press-0.1,tapEnded:press,recorded:true)
+            precondition(f?.switchChanged == green)
+        }
+        // A video in the page holds a scroll for half a second, whole-page movement for one.
+        let play = t+20
+        for (delay,row,expected) in [(0.13,40,true),(0.27,60,true),(0.42,40,true),(0.56,60,false)] {
+            let f = await renderer.prepare(picture(false,row:row),time:play+delay,compareWith:nil,scrollEnded:play,recorded:true)
+            precondition(f?.moving == expected,"\(delay)")
+        }
+        let roll = t+22
+        for (delay,row,expected) in [(0.13,12,true),(0.6,100,true),(0.8,12,true),(1.01,100,false)] {
+            let f = await renderer.prepare(picture(false,row:row),time:roll+delay,compareWith:nil,scrollEnded:roll,recorded:true)
+            precondition(f?.moving == expected,"\(delay)")
+        }
+        print("Settled taps, slow fades, highlights and playing videos passed")
         print("Local switch change, unchanged view, scroll and unrelated switch passed")
         print("Vertical scroll settling and animated content timeout passed")
         print("Frame pool, identical screen, single-pixel change, forced update and stale reference passed")

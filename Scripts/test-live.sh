@@ -308,6 +308,17 @@ precondition(feedback.canSample(previous:lift-0.1,frame:lift+0.15))
 precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.15))
 precondition(feedback.ready(previous:lift+0.15,frame:lift+0.3))
 precondition(!feedback.accepts(arrival:20,kind:"computer.click"))
+// Recorded frames: a settled view goes at once, anything else after 0.4 s.
+feedback.instant = true
+feedback.began(at:lift,tap:true,target:CGPoint(x:0.5,y:0.5))
+precondition(!feedback.canSample(previous:lift-0.1,frame:lift+0.02) && feedback.canSample(previous:lift-0.1,frame:lift+0.05))
+precondition(!feedback.ready(previous:lift+0.05,frame:lift+0.1,settled:true))
+precondition(!feedback.ready(previous:lift+0.1,frame:lift+0.25))
+precondition(feedback.ready(previous:lift+0.1,frame:lift+0.25,settled:true))
+precondition(feedback.ready(previous:lift+0.35,frame:lift+0.41))
+feedback.began(at:lift)
+precondition(!feedback.ready(previous:lift+0.1,frame:lift+0.3,settled:true))
+feedback.instant = false
 print("Post-tap frame and stale click rejection passed")
 print("In-flight capture, page settling, queued gesture and fresh navigation checks passed")
 print("Touch delivery and account window checks passed")

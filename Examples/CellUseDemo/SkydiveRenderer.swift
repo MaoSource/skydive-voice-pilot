@@ -27,12 +27,20 @@ struct PreparedScreen: @unchecked Sendable {
     var moving = false
     var settleLimitReached = false
     var switchChanged = false
+    /// The screen answered the tap and has stopped changing.
+    var settled = false
+    /// When the screen last changed after a tap.
+    var stillSince: Date?
 }
 
 actor SkydiveRenderer {
     private var pool: CVPixelBufferPool?
     private var previous: CVPixelBuffer?
     private var previousTime = Date.distantPast
+    // The view shared before a tap, and the first of the unchanged frames since.
+    private var tapped: Date?
+    private var before: CVPixelBuffer?
+    private var still: (buffer: CVPixelBuffer, since: Date)?
     private let width: Int
     private let height: Int
 
@@ -43,7 +51,7 @@ actor SkydiveRenderer {
 
     // Only use the early frame for a localized green switch transition.
     // Other taps, scrolling lists and unrelated animations use the normal gate.
-    private func changedSwitch(at point: CGPoint, base: UnsafeRawPointer, stride: Int) -> Bool {
+    private func changedSwitch(at point: CGPoint, from previous: CVPixelBuffer?, base: UnsafeRawPointer, stride: Int) -> Bool {
         guard point.x > 0.73, let previous, CVPixelBufferGetBytesPerRow(previous) == stride,
               CVPixelBufferLockBaseAddress(previous,.readOnly) == kCVReturnSuccess else { return false }
         defer { CVPixelBufferUnlockBaseAddress(previous,.readOnly) }
@@ -72,8 +80,41 @@ actor SkydiveRenderer {
         return samples > 0 && abs(gained-lost)*10 > samples
     }
 
+    private func changes(_ old: CVPixelBuffer, base: UnsafeRawPointer, stride: Int) -> (changed: Int, samples: Int)? {
+        guard CVPixelBufferGetBytesPerRow(old) == stride,
+              CVPixelBufferLockBaseAddress(old,.readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(old,.readOnly) }
+        guard let last = CVPixelBufferGetBaseAddress(old) else { return nil }
+        var changed = 0, samples = 0
+        // Leave out the clock and the Dynamic Island.
+        for y in Swift.stride(from:height/14,to:height,by:max(1,height/160)) {
+            for x in Swift.stride(from:0,to:width,by:max(1,width/96)) {
+                let offset = y*stride + x*4
+                for channel in 0..<3 where abs(Int(base.load(fromByteOffset:offset+channel,as:UInt8.self))
+                                             - Int(last.load(fromByteOffset:offset+channel,as:UInt8.self))) > 16 {
+                    changed += 1; break
+                }
+                samples += 1
+            }
+        }
+        return (changed,samples)
+    }
+
+    /// Compare with the first still frame, not the last one, so a slow fade counts
+    /// as movement. A small change may only be a highlighted button or row: wait longer.
+    private func settled(_ pixel: CVPixelBuffer, base: UnsafeRawPointer, stride: Int, time: Date) -> Bool {
+        guard let still, let moved = changes(still.buffer,base:base,stride:stride), moved.changed <= 6 else {
+            still = (pixel,time)
+            return false
+        }
+        guard let before, let answer = changes(before,base:base,stride:stride), answer.changed >= 8 else { return false }
+        return time.timeIntervalSince(still.since) >= (answer.changed*10 > answer.samples ? 0.12 : 0.2)
+    }
+
+    /// `recorded` frames come often enough to see when the screen stops changing.
     func prepare(_ image:CGImage, time:Date, compareWith:Date?, scrollEnded:Date? = nil,
-                 tapTarget: CGPoint? = nil, reference: Date? = nil) -> PreparedScreen? {
+                 tapTarget: CGPoint? = nil, reference: Date? = nil,
+                 tapEnded: Date? = nil, recorded: Bool = false) -> PreparedScreen? {
         guard !Task.isCancelled else { return nil }
         if pool == nil {
             let format: [CFString:Any] = [
@@ -99,7 +140,7 @@ actor SkydiveRenderer {
         context.flush()
         // Compare two distinct post-action captures. A short minimum gap
         // avoids treating a burst of identical decoder output as settled.
-        if let lift = scrollEnded, time.timeIntervalSince(lift) < 2 {
+        if let lift = scrollEnded, time.timeIntervalSince(lift) < (recorded ? 1 : 2) {
             let spacing = 0.12
             if previousTime > lift, time.timeIntervalSince(previousTime) < spacing {
                 return PreparedScreen(buffer:pixel,duplicate:false,moving:true)
@@ -136,7 +177,10 @@ actor SkydiveRenderer {
                     // confined to one short strip. Hold distributed row shifts.
                     let localized = time.timeIntervalSince(lift) >= 0.4 &&
                         lastChanged - firstChanged < height/9 && changed * 100 <= samples * 4
-                    moving = changed * 100 > samples && !localized
+                    // A video or animation in the page never stops. The finger rested
+                    // before it lifted, so half a second later the list has stopped.
+                    let playing = recorded && time.timeIntervalSince(lift) >= 0.5 && lastChanged - firstChanged < height/2
+                    moving = changed * 100 > samples && !localized && !playing
                 }
             }
             previous = pixel
@@ -154,9 +198,17 @@ actor SkydiveRenderer {
                 return PreparedScreen(buffer:pixel,duplicate:true)
             }
         }
-        let changed = tapTarget.map { reference == previousTime && changedSwitch(at:$0,base:base,stride:stride) } ?? false
+        if tapEnded != tapped {
+            tapped = tapEnded
+            before = tapEnded != nil && reference == previousTime ? previous : nil
+            still = nil
+        }
+        let old = tapEnded != nil ? before : (reference == previousTime ? previous : nil)
+        let changed = tapTarget.map { changedSwitch(at:$0,from:old,base:base,stride:stride) } ?? false
+        let settled = recorded && tapEnded != nil && settled(pixel,base:base,stride:stride,time:time)
         previous = pixel
         previousTime = time
-        return PreparedScreen(buffer:pixel,duplicate:false,settleLimitReached:scrollEnded != nil,switchChanged:changed)
+        return PreparedScreen(buffer:pixel,duplicate:false,settleLimitReached:scrollEnded != nil,switchChanged:changed,settled:settled,
+                              stillSince:tapEnded != nil ? still?.since : nil)
     }
 }

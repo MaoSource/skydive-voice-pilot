@@ -54,6 +54,8 @@ struct GlideReport: Codable, Sendable {
         var notice: Notice?
         var islandRequested: Bool?
         var screenMs: Int?
+        /// How long after a tap the screen last changed.
+        var movedMs: Int?
         var queueMs: Int?
         var batch: Int?
         var timedOut: Bool?
@@ -87,6 +89,7 @@ struct GlideReport: Codable, Sendable {
         var recordedFrames: Int?
         var tapFrames: Int?
         var tapDelayMs: Int?
+        var settledTaps: Int?
         var movingFrames: Int?
         var settleLimitHits: Int?
         var navigationFrames: Int?
@@ -279,13 +282,18 @@ struct GlideReport: Codable, Sendable {
         let count = report.performance?.audioRestarts ?? 0
         report.performance?.audioRestarts = count + 1
     }
-    private func markScreen(delay: TimeInterval? = nil) {
+    private func markScreen(delay: TimeInterval? = nil, moved: TimeInterval? = nil) {
         guard let index = report.actions.lastIndex(where:{ $0.result == .accepted || $0.link?.needsVerification == true }) else { return }
+        report.actions[index].movedMs = moved.map { Int(max(0,$0)*1000) }
         if let delay { report.actions[index].screenMs = Int(max(0,delay)*1000) }
         else { report.actions[index].timedOut = true }
     }
-    func tapFrame(delay: TimeInterval) {
-        markScreen(delay:delay)
+    func tapFrame(delay: TimeInterval, settled: Bool = false, moved: TimeInterval? = nil) {
+        if settled {
+            let count = report.performance?.settledTaps ?? 0
+            report.performance?.settledTaps = count+1
+        }
+        markScreen(delay:delay,moved:moved)
         report.performance?.tapFrames? += 1
         report.performance?.tapDelayMs? += Int(delay*1000)
     }

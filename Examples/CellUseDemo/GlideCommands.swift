@@ -344,14 +344,16 @@ struct NavigationFeedback {
     func canSample(previous: Date, frame: Date) -> Bool {
         guard let pending else { return true }
         if vertical || (tap && target != nil) {
-            return frame > previous && frame.timeIntervalSince(pending) >= 0.12
+            // Look early at recorded frames to see how long the screen stays still.
+            return frame > previous && frame.timeIntervalSince(pending) >= (tap && instant ? 0.03 : 0.12)
         }
         return ready(previous:previous,frame:frame)
     }
 
-    func ready(previous: Date, frame: Date, switchChanged: Bool = false) -> Bool {
+    func ready(previous: Date, frame: Date, switchChanged: Bool = false, settled: Bool = false) -> Bool {
         guard let pending else { return true }
         if tap, target != nil, switchChanged, frame > previous, frame.timeIntervalSince(pending) >= 0.12 { return true }
+        if tap, instant, settled, frame > previous, frame.timeIntervalSince(pending) >= 0.15 { return true }
         let minimum = tap ? (instant ? 0.4 : 0.12) : (vertical ? 0.24 : (instant ? 0.5 : 0.35))
         return previous > pending && frame > previous && frame.timeIntervalSince(pending) >= minimum
     }

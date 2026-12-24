@@ -20,7 +20,7 @@ final class ScreenFrames: @unchecked Sendable {
     private static let spacing = 0.06
     // iOS may send nothing while the screen stands still. The last frame is then
     // still right, but not forever: after this, Skydive goes back to screenshots.
-    private static let still = 0.4...3.0
+    private static let still = 0.15...3.0
 
     let queue = DispatchQueue(label:"skydive.screen.frames",qos:.userInitiated)
     private let width: Int, height: Int
@@ -28,6 +28,8 @@ final class ScreenFrames: @unchecked Sendable {
     private let sink: @Sendable (Frame) -> Void
     private var latest: (image: CVPixelBuffer, time: Double)?
     private var lastSent = 0.0, sentImage = 0.0
+    // A still screen is published again and again, but converted only once.
+    private var ready: (source: CVPixelBuffer, turn: Int32, image: CGImage)?
     private var clock: DispatchSourceTimer?
     private var scaler: VTPixelTransferSession?
     private var rotator: VTPixelRotationSession?
@@ -39,7 +41,7 @@ final class ScreenFrames: @unchecked Sendable {
         VTPixelTransferSessionCreate(allocator:nil,pixelTransferSessionOut:&scaler)
         VTPixelRotationSessionCreate(nil,&rotator)
         let timer = DispatchSource.makeTimerSource(queue:queue)
-        timer.schedule(deadline:.now()+0.1,repeating:0.1,leeway:.milliseconds(20))
+        timer.schedule(deadline:.now()+0.03,repeating:0.03,leeway:.milliseconds(5))
         timer.setEventHandler { [weak self] in self?.publish() }
         timer.resume()
         clock = timer
@@ -64,7 +66,14 @@ final class ScreenFrames: @unchecked Sendable {
         else if Self.still.contains(now - latest.time) { time = now }
         else { return }
         let turn = turn()
-        guard turn >= 0, let image = upright(latest.image,turn) else { return }
+        guard turn >= 0 else { return }
+        let image: CGImage
+        if let ready, ready.source === latest.image, ready.turn == turn { image = ready.image }
+        else {
+            guard let made = upright(latest.image,turn) else { return }
+            image = made
+            ready = (latest.image,turn,made)
+        }
         lastSent = now
         sentImage = latest.time
         sink(Frame(image:image,time:time,turn:turn))
