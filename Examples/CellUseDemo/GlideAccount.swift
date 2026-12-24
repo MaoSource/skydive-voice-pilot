@@ -180,7 +180,7 @@ struct SessionVault {
         return snapshot
     }
 
-    func answer(_ sdp: String, width: Int, height: Int, pairedLaunchAvailable: Bool, pasteAvailable: Bool = false, approval: ActionApproval = .current, car: Bool = false) async throws -> String {
+    func answer(_ sdp: String, width: Int, height: Int, pairedLaunchAvailable: Bool, pasteAvailable: Bool = false, gesturesAvailable: Bool = false, approval: ActionApproval = .current, car: Bool = false) async throws -> String {
         if let current = session, let expiry = current.expires, expiry.timeIntervalSinceNow < 90 {
             try await renew(current)
         }
@@ -217,6 +217,16 @@ struct SessionVault {
         Put line breaks inside that text. To add one later, send computer.press with key return: here it inserts a line break at the cursor. Only add one later in notes or documents, because some chat apps treat a separate line break as send.
         The text is inserted at the cursor. It doesn't replace existing text or send a message. Check the next image. If nothing appeared, tap the field and try once more. If the field refuses it, send short ASCII text with single-character computer.press commands, otherwise say so with [help].
         """ : "Use computer.text for short ASCII text."
+        let gestures = gesturesAvailable ? """
+        For two-finger gestures and quick double steps, send a single computer.text command with exactly one of these, using absolute image pixels. This client performs it locally. No text field is needed.
+        [[skydive:zoom in X Y]] or [[skydive:zoom out X Y]] spreads or pinches two fingers around that point, for maps, photos, web pages and documents. One zoom is a large step.
+        [[skydive:rotate DEGREES X Y]] turns two fingers around that point, from 10 to 180. Positive is clockwise, negative is counterclockwise.
+        [[skydive:pan2 X1 Y1 X2 Y2]] drags two fingers side by side between those points. On Apple Maps, dragging up tilts to 3D and dragging down flattens it.
+        [[skydive:hold X1 Y1 tap X2 Y2]] keeps one finger on the first point while another taps the second.
+        [[skydive:taps X1 Y1 X2 Y2]] taps the first point, then the second about a second later. Use it only for video and game controls that hide by themselves: normally the middle of the video first, then a button whose position you saw in an earlier image of the same shape, such as full screen, pause or back. If the button is visible in the latest image, click it directly instead. If the image after [[skydive:taps]] shows no controls, they were probably already showing: send it once more. Never use it to send, buy, delete, call or confirm anything.
+        Choose points well inside the content, away from screen edges, panels and buttons. If a gesture fails, use a point nearer the middle of the content. Wait for a new image after each one and check the change before repeating.
+        Use normal clicks, drags and computer.scroll for everything one finger can do. The approval rules below also apply to whatever a gesture touches.
+        """ : ""
         let submit = """
         To send a typed message or submit a search, use this order: type the text, wait for a new image, check the recipient and text, then send a single computer.text command with exactly [[skydive:send]]. Do not tap anything between typing and sending. This client presses the Return key locally, which sends in QQ, WeChat, Messages and most other chat apps. Always use it before trying a Send button. The approval rules below apply to it.
         If its result is failed, that command pressed nothing, usually because the screen was still updating. Wait for a new image and, if the text is still in the field, send [[skydive:send]] again.
@@ -256,7 +266,8 @@ struct SessionVault {
         Stop actions on sensitive screens or if unsure. Only use hangup if explicitly asked to end the session.
         """
         let session: [String:Any] = ["type":"skydive","computer":computer,"context":car ? carPlay : """
-        You control an iPhone in portrait at \(width)x\(height) pixels. Wait for the user's spoken instruction.
+        You control an iPhone. Its image is \(width)x\(height) pixels in portrait. Wait for the user's spoken instruction.
+        Some apps, games and full-screen videos turn the screen to landscape. The image then becomes \(height)x\(width) pixels, and turns back when the app does. Always use pixel coordinates of the latest image in its own shape, never converted from the other one. When the shape changes, look at the new image before acting.
         You start inside Skydive on its listening screen. Do nothing until the user speaks. Never tap Skydive controls.
         \(launch)
         \(shortcut)
@@ -265,6 +276,7 @@ struct SessionVault {
         Carry out the complete spoken request, including follow-up steps after opening an app.
         Coordinates are absolute image pixels from the top left. A left click taps. Drag to swipe. \(typing)
         \(submit)
+        \(gestures)
         For vertical lists use computer.scroll instead of drags. Use negative dy for later rows, positive for earlier.
         Use one step at a time: magnitude 2 for a fine correction (8%), 8 for normal (25%), 20 for far (64%).
         After a scroll wait for a new image. Never queue taps or extra scrolls based on the old screen.

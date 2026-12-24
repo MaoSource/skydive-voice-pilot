@@ -55,6 +55,23 @@ struct SessionNote: Codable, Hashable, Sendable {
         return SessionNote(kind,text + "\n" + fragment.text) ?? self
     }
 
+    /// The service refused one request because too many came at once. Running
+    /// out of quota is different and doesn't clear up by waiting.
+    static func rateLimited(_ event: [String:Any]) -> Bool {
+        guard event["type"] as? String == "error" else { return false }
+        let detail = event["error"] as? [String:Any]
+        let codes = [detail?["code"],event["code"],detail?["type"],event["error"]].compactMap { $0 as? String }
+        guard !codes.contains("insufficient_quota"), !codes.contains("usage_limit_reached") else { return false }
+        return codes.contains("rate_limit_exceeded") || codes.contains("rate_limit_error")
+    }
+
+    /// The service's explanation, for the screen only. Never save it in a report.
+    static func serviceMessage(_ event: [String:Any]) -> String? {
+        let detail = event["error"] as? [String:Any]
+        let text = detail?["message"] as? String ?? event["message"] as? String
+        return SessionNote(.help,text).map(\.preview.text)
+    }
+
     static func ink(_ body: [String:Any]) -> SessionNote? {
         guard body["type"] as? String == "computer.ink" else { return nil }
         let ink = body["ink"] as? [String:Any] ?? body

@@ -412,6 +412,15 @@ dispatch.didFinishAlert(now:10.08)
 dispatch.finishLoop(generation:replyPlan.generation)
 precondition(!dispatch.canPublishWaveform(now:12.0,feedback:nil,sharingActive:true))
 precondition(dispatch.canPublishWaveform(now:15.0,feedback:nil,sharingActive:true))
+// An expanded alert covers the top of the screen until iOS collapses it.
+precondition(IslandDispatchState().expandedUntil < 0 && abs(dispatch.expandedUntil-16.58) < 0.001)
+dispatch.clearAlertState()
+precondition(abs(dispatch.expandedUntil-16.58) < 0.001) // A later update doesn't collapse it.
+precondition(IslandDispatchState.covers(CGPoint(x:0.5,y:0.12),landscape:false) && !IslandDispatchState.covers(CGPoint(x:0.5,y:0.25),landscape:false))
+precondition(IslandDispatchState.covers(CGPoint(x:0.5,y:0.2),landscape:true) && !IslandDispatchState.covers(CGPoint(x:0.07,y:0.1),landscape:true))
+var ended = dispatch
+ended.resetSession()
+precondition(ended.expandedUntil < 0)
 dispatch.finishLoop(generation:wavePlan.generation) // Stale generation is ignored.
 // CarPlay screen: fixed titles while driving, a way out of every state, no replies.
 func car(_ change:(inout CarPlayScreen.Status) -> Void) -> CarPlayScreen {
@@ -436,7 +445,71 @@ for stage in CarPlayScreen.Stage.allCases {
     precondition(CarPlayScreen.actions(for:stage).contains(.stop) == (stage != .ready))
 }
 print("CarPlay screen states passed")
+@MainActor func gesture(_ words:String) -> TouchGesture? {
+    let command: [String:Any] = ["type":"computer.text","text":"[[skydive:\(words)]]"]
+    precondition(TouchGesture.requested(command) && !GlideCursor.permitsCarCommand(command))
+    precondition(!GlideCursor.permitsCommand(command,outsideApp:false) && GlideCursor.pastes(command) == nil)
+    rejected(command) // Never typed, even if nothing handles it.
+    return TouchGesture(command,width:720,height:1560)
+}
+func spread(_ step:[CGPoint?]) -> Double { hypot((step[1]!.x-step[0]!.x)*720,(step[1]!.y-step[0]!.y)*1560) }
+let zoomIn = gesture("zoom in 360 700")!.steps, zoomOut = gesture("zoom out 360 700")!.steps
+precondition(spread(zoomIn.last!) > 3*spread(zoomIn[0]) && spread(zoomOut[0]) > 3*spread(zoomOut.last!))
+let turn = gesture("rotate 90 360 700")!.steps
+precondition(turn.allSatisfy { abs(spread($0)-spread(turn[0])) < 0.001 })
+precondition(turn[0][1]!.x > 0.6 && abs(turn.last![1]!.x-0.5) < 0.001 && turn.last![1]!.y > turn[0][1]!.y) // Clockwise.
+precondition(gesture("rotate -90 360 700")!.steps.last![1]!.y < turn[0][1]!.y)
+let pan = gesture("pan2 360 900 360 500")!.steps
+precondition(pan.allSatisfy { $0[0]!.y == $0[1]!.y && abs(spread($0)-spread(pan[0])) < 0.001 } && pan.last![0]!.y < pan[0][0]!.y)
+let hold = gesture("hold 80 1100 tap 360 1200")!.steps
+precondition(hold.allSatisfy { $0[0] == hold[0][0] } && hold[0][1] == nil && hold.last![1] == nil && hold.contains { $0[1] != nil })
+// Every finger stays on the screen, also near its edges.
+for x in stride(from:0,through:719,by:40) { for y in stride(from:0,through:1559,by:60) {
+    for words in ["zoom in \(x) \(y)","zoom out \(x) \(y)","rotate 180 \(x) \(y)","pan2 \(x) \(y) 360 700","hold \(x) \(y) tap 360 700"] {
+        for finger in (gesture(words)?.steps ?? []).joined().compactMap({ $0 }) {
+            precondition((0.039...0.961).contains(finger.x) && (0.054...0.951).contains(finger.y))
+        }
+    }
+} }
+for words in ["zoom","zoom in","zoom up 360 700","zoom in 360 700 1","zoom in 360 abc","zoom in nan 700","zoom in 360 5","rotate 5 360 700",
+              "rotate 270 360 700","rotate 90 10 700","pan2 360 700 360 700","hold 80 1100 360 1200","hold 80 1100 tap 82 1100","hold 80 1100 tap 9999 1200"] {
+    precondition(gesture(words) == nil)
+}
+for other in [["type":"computer.text","text":"[[skydive:zoom in 360 700]] now"],["type":"computer.text","text":"zoom in 360 700"],
+              ["type":"computer.ink","text":"[[skydive:zoom in 360 700]]"],["type":"computer.text","text":"[[skydive:maps]]"],
+              ["type":"computer.text","text":"[[skydive:zoom in 360 700]]","modifiers":["cmd"]]] as [[String:Any]] {
+    precondition(!TouchGesture.requested(other))
+}
+let taps = gesture("taps 360 300 660 420")!.steps
+let firstUp = taps.firstIndex { $0[0] == nil }!, secondDown = taps.lastIndex { $0[0] == nil }!
+precondition(taps[0][0] == CGPoint(x:360.0/720,y:300.0/1560) && taps.last![0] == CGPoint(x:660.0/720,y:420.0/1560))
+precondition((45...65).contains(secondDown-firstUp) && taps.allSatisfy { $0[1] == nil }) // One finger. Not a double tap.
+for words in ["taps 360 300","taps 360 300 362 301","taps 360 300 9999 420","taps 360 300 660 420 1"] { precondition(gesture(words) == nil) }
+print("Two-finger gestures passed")
+func limited(_ event:[String:Any]) -> Bool { SessionNote.rateLimited(event) }
+precondition(limited(["type":"error","error":["code":"rate_limit_exceeded"]]) && limited(["type":"error","error":["type":"rate_limit_error"]]))
+precondition(!limited(["type":"error","error":["code":"server_error"]]) && !limited(["type":"session.closed","code":"rate_limit_exceeded"]))
+precondition(!limited(["type":"error","error":["code":"insufficient_quota","type":"rate_limit_error"]]))
+precondition(SessionNote.serviceMessage(["error":["message":" Try again\n in 20s. "]]) == "Try again in 20s.")
+precondition(SessionNote.serviceMessage(["error":["code":"x"]]) == nil && SessionNote.serviceMessage(["message":String(repeating:"a",count:900)])!.utf8.count <= 240)
+print("Rate limits passed")
+// Landscape uses the same scale with the sides swapped, and its own axes.
+var side = GlideCursor(screen:CGSize(width:2868,height:1320),car:false)
+let tall = GlideCursor(screen:CGSize(width:1320,height:2868),car:false)
+precondition(side.width == tall.height && side.height == tall.width && side.height == 720)
+let wideTap = try side.decode(["type":"computer.click","x":Double(side.width)*0.75,"y":180.0])
+let cornerTap = try side.decode(["type":"computer.click","x":40.0,"y":20.0]) // Games put buttons there.
+precondition(TouchGesture(["type":"computer.text","text":"[[skydive:taps 782 360 60 60]]"],width:side.width,height:side.height) != nil) // Back button.
+precondition(wideTap == .tap(x:0.75,y:0.25) && cornerTap != nil)
+for (x,y) in [(40.0,5.0),(40.0,715.0),(40.0,900.0),(1600.0,300.0)] {
+    do { _ = try side.decode(["type":"computer.click","x":x,"y":y]); fatalError("Outside the landscape screen") } catch {}
+}
+for words in ["zoom in 780 360","zoom out 780 360","rotate 180 780 360","pan2 780 600 780 200","hold 200 600 tap 1400 600"] {
+    let steps = TouchGesture(["type":"computer.text","text":"[[skydive:\(words)]]"],width:side.width,height:side.height)!.steps
+    precondition(steps.joined().compactMap { $0 }.allSatisfy { (0.039...0.961).contains($0.x) && (0.019...0.961).contains($0.y) })
+}
+print("Landscape control passed")
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline,CarPlayScreen}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,TouchGesture,BrowserLogin,ReplyPipeline,CarPlayScreen}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"

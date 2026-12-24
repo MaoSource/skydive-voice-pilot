@@ -11,7 +11,10 @@ struct GlideCursor {
 
     // iOS reserves the phone's top and bottom edges. CarPlay puts its own
     // buttons there, including Home.
-    private var rows: ClosedRange<Double> { car ? 0.005...0.995 : 0.055...0.95 }
+    private var rows: ClosedRange<Double> { car ? 0.005...0.995 : Self.phoneRows(landscape:width > height) }
+
+    /// Landscape has no status bar, and games put buttons close to the edges.
+    static func phoneRows(landscape: Bool) -> ClosedRange<Double> { landscape ? 0.02...0.96 : 0.055...0.95 }
 
     /// The same view with no pointer position or contact.
     var cleared: Self { Self(width:width,height:height,car:car) }
@@ -22,7 +25,7 @@ struct GlideCursor {
 
     /// Image size to share for a captured screen. Video needs even dimensions.
     init(screen: CGSize, car: Bool) {
-        let scale = car ? min(1,1280/max(screen.width,screen.height)) : 720/screen.width
+        let scale = car ? min(1,1280/max(screen.width,screen.height)) : 720/min(screen.width,screen.height)
         self.init(width:2*Int((screen.width*scale/2).rounded()),height:2*Int((screen.height*scale/2).rounded()),car:car)
     }
 

@@ -120,6 +120,19 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         }
     }
 
+    /// Wait while an expanded alert covers a touch, which would open Skydive
+    /// instead. After a long wait, ask for a new command from a new image.
+    private func avoidIsland(_ points: [CGPoint], issue: inout GlideReport.Result) async throws {
+        let wait = activity.expandedFor
+        guard !car, leftApp, wait > 0,
+              points.contains(where:{ IslandDispatchState.covers($0,landscape:cursor.width > cursor.height) }) else { return }
+        let previous = issue
+        issue = .oldView
+        try await Task.sleep(for:.seconds(wait),clock:.continuous)
+        guard wait <= 1 else { throw GlideError("The Dynamic Island covered that point.") }
+        issue = previous
+    }
+
     private func deliverFallbackNotification(_ preview: SessionNote, hidden: Bool) {
         let title = SessionActivity.alertTitle(for:preview.kind,hidden:hidden)
         let body = hidden ? String(localized:"Open Skydive to read the reply.") : preview.text
@@ -176,6 +189,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var generation = UUID()
     private var device: DeviceSession?
     private var originalSize = CGSize.zero
+    private var screenTurn: Int32 = 0
     /// This session operates CarPlay rather than the phone's own screen.
     private(set) var car = false
     // Phone touches could land on Skydive itself. CarPlay touches can't.
@@ -472,7 +486,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         capture?.stopCapture()
         clearNotes()
         let failureIssue: ControlIssue? = switch end {
-        case .phoneDisconnected: .disconnected
+        case .phoneDisconnected, .screenStopped: .disconnected
         case .channelClosed, .serviceEnded, .serviceError: .service
         case .confirmation: .confirmation
         case .safetyBlocked: .blocked
@@ -528,6 +542,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         sendGuard = SendGuard()
         leftApp = false; checking = false; inputs = 0; receipts.removeAll()
         originalSize = CGSize(width:frame.image.width,height:frame.image.height)
+        screenTurn = 0
         cursor = GlideCursor(screen:originalSize,car:car)
         let id = generation
         feedback = NavigationFeedback()
@@ -603,7 +618,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         try await pc.setLocalDescription(offer)
         for _ in 0..<150 where pc.iceGatheringState != .complete { try await Task.sleep(for:.milliseconds(20)) }
         try Task.checkCancellation()
-        let answer = try await account.answer(pc.localDescription?.sdp ?? offer.sdp,width:cursor.width,height:cursor.height,pairedLaunchAvailable:!car && skydive_launch_available(),pasteAvailable:!car && ClipboardPaste.available,car:car)
+        let answer = try await account.answer(pc.localDescription?.sdp ?? offer.sdp,width:cursor.width,height:cursor.height,pairedLaunchAvailable:!car && skydive_launch_available(),pasteAvailable:!car && ClipboardPaste.available,gesturesAvailable:!car && MultiTouch.available,car:car)
         try Task.checkCancellation()
         try await pc.setRemoteDescription(RTCSessionDescription(type:.answer,sdp:answer))
         for _ in 0..<750 where data.readyState != .open { try await Task.sleep(for:.milliseconds(20)) }
@@ -618,7 +633,6 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         connected = true
         resume(model)
         try Task.checkCancellation()
-        let renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
         let (signals,signal) = AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
         model.liveFrameSignal = signal
         // Also check for disconnection or a stalled stream without new frames.
@@ -631,12 +645,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             }
         }
         pump = Task {
+            var renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
             var processed = Date.distantPast
             var pacing = ScreenPacing()
             var wait = ControlWait()
             for await _ in signals {
                 guard !Task.isCancelled else { return }
                 let frame = model.latestFrame
+                if let frame, follow(frame) {
+                    renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
+                }
                 let state = GlideControlState.evaluate(
                     sameDevice: device != nil && model.session?.id == device?.id,
                     channelOpen: data.readyState == .open,
@@ -660,8 +678,14 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                                  leftApp == model.backgrounded && (frame == nil || frame.map(valid) == false))
                 switch state {
                 case .disconnected:
-                    stop(data.readyState == .open ? String(localized:"Phone control disconnected.") : String(localized:"Live channel closed."),
-                         data.readyState == .open ? .phoneDisconnected : .channelClosed)
+                    if data.readyState != .open {
+                        stop(String(localized:"Live channel closed."),.channelClosed)
+                    } else if case .decoderFailed? = model.lastFailure {
+                        // The phone was given time to bring its screen back.
+                        stop(String(localized:"Your iPhone stopped sharing its screen. Close large apps, then start again."),.screenStopped)
+                    } else {
+                        stop(String(localized:"Phone control disconnected."),.phoneDisconnected)
+                    }
                     return
                 case .paused:
                     // A late frame must not erase the cursor between down and up.
@@ -806,7 +830,27 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
 
     // Orientation comes from the image's shape, so it says nothing about CarPlay.
-    private func upright(_ f: RemoteDisplayFrame) -> Bool { car || f.metadata.orientation == .portrait }
+    // A wide phone image is only usable once its direction is known.
+    private func upright(_ f: RemoteDisplayFrame) -> Bool {
+        car || f.metadata.orientation == .portrait || skydive_screen_turn() > 0
+    }
+
+    /// Switch to the phone's new shape after its interface turned. Commands for
+    /// the old image are refused until the new one has been shared.
+    private func follow(_ f: RemoteDisplayFrame) -> Bool {
+        let size = CGSize(width:f.image.width,height:f.image.height)
+        guard !car, upright(f), size == originalSize || size == CGSize(width:originalSize.height,height:originalSize.width) else { return false }
+        let turn = size.width > size.height ? skydive_screen_turn() : 0
+        guard size != originalSize || turn != screenTurn else { return false }
+        cancelContact()
+        originalSize = size
+        screenTurn = turn
+        cursor = GlideCursor(screen:size,car:false)
+        transition = UUID()
+        frameTime = .distantPast
+        frameGate.signal()
+        return true
+    }
 
     private func valid(_ f: RemoteDisplayFrame) -> Bool {
         upright(f) && f.image.width == Int(originalSize.width) &&
@@ -828,6 +872,11 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         case "error":
             diagnostics.serviceError(event,arrival:arrival)
             failure = .serviceError
+            // The service hangs up right after this. Its own words may say how long to wait.
+            if SessionNote.rateLimited(event) {
+                if let detail = SessionNote.serviceMessage(event) { throw GlideError("OpenAI is limiting voice sessions. Try again later. It said: \(detail)") }
+                throw GlideError("OpenAI is limiting voice sessions. Try again later.")
+            }
             throw GlideError("The service returned an error. Check the last action before starting again.")
         case "session.closed":
             failure = .serviceEnded
@@ -858,6 +907,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             if let launch { actionKind = launch == .routine ? .shortcut : .launch }
             else if GlideCursor.requestsScreenshot(body) { actionKind = .screenshot }
             else if GlideCursor.requestsSend(body) { actionKind = .send }
+            else if TouchGesture.requested(body) { actionKind = .gesture }
             else { actionKind = GlideCursor.requestsHome(body) ? .home : .init(command:kind) }
             // Text replies never enter the touch or keyboard decoder.
             if kind == "computer.ink" || kind == "computer.annotations.clear" {
@@ -1061,6 +1111,21 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     try Task.checkCancellation()
                     inputs += 1; lastAction = Date()
                     tapped = true
+                } else if actionKind == .gesture {
+                    guard let gesture = TouchGesture(body,width:cursor.width,height:cursor.height) else { throw GlideError("Invalid gesture.") }
+                    issue = checking ? .safetyCheck : .inputUnavailable
+                    guard !checking, !touching, cursor.dragStart == nil, let device, frameTime > lastAction,
+                          MultiTouch.available else { throw GlideError("Input unavailable.") }
+                    try await avoidIsland(gesture.steps.joined().compactMap { $0 },issue:&issue)
+                    issue = .deliveryFailed
+                    try await MultiTouch.play(gesture) {
+                        self.transition == current && self.streaming && self.touchAllowed && model.inputReady &&
+                        model.session?.id == device.id && Date().timeIntervalSince(self.frameTime) < 1.5+gesture.seconds &&
+                        model.latestFrame.map(self.valid) == true
+                    }
+                    try Task.checkCancellation()
+                    navigated = true
+                    inputs += 1; lastAction = Date()
                 } else if car, let parts = GlideCursor.carText(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, let device, frameTime > lastAction else { throw GlideError("Input unavailable.") }
@@ -1106,6 +1171,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 } else if let action = try cursor.decode(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, let device, frameTime > lastAction else { throw GlideError("Input unavailable.") }
+                    switch action {
+                    case let .tap(x,y), let .swipe(x,y,_,_,_): try await avoidIsland([CGPoint(x:x,y:y)],issue:&issue)
+                    default: break
+                    }
                     if case let .tap(x,y) = action { tapped = true; tapPoint = CGPoint(x:x,y:y) }
                     let size = originalSize
                     issue = .deliveryFailed
@@ -1161,7 +1230,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     if feedback.pending != nil && streaming {
                         diagnostics.navigationTimeout()
-                        display(SessionNote(.help,String(localized:"Waiting for the screen to settle.")))
+                        display(SessionNote(.progress,String(localized:"Waiting for the screen to settle.")))
                     }
                 }
             } catch {
@@ -1178,7 +1247,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     switch issue {
                     case .unsupported, .invalidAction: display(SessionNote(.help,car ? String(localized:"I can’t do that on CarPlay.") : String(localized:"I can’t perform that action on this iPhone.")))
                     case .deliveryFailed, .inputUnavailable: display(SessionNote(.help,String(localized:"I couldn’t control this screen. Try again.")))
-                    case .frameTimeout: display(SessionNote(.help,String(localized:"I couldn’t see an updated screen.")))
+                    case .frameTimeout: display(SessionNote(.progress,String(localized:"I couldn’t see an updated screen.")))
                     default: break
                     }
                 }

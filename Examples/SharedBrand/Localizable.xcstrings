@@ -5415,6 +5415,53 @@
           }
         }
       }
+    },
+    "Your iPhone stopped sharing its screen. Close large apps, then start again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 停止了画面共享。请关闭占内存的大型 App，然后重新开始。"
+          }
+        }
+      }
+    },
+    "report.end.screenStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "screenStopped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面中断"
+          }
+        }
+      }
+    },
+    "OpenAI is limiting voice sessions. Try again later.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 限制了语音会话。请稍后再试。"
+          }
+        }
+      }
+    },
+    "OpenAI is limiting voice sessions. Try again later. It said: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 限制了语音会话，请稍后再试。OpenAI 的说明：%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

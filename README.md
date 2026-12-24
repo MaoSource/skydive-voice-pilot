@@ -97,6 +97,22 @@ Tap a text field or ask Skydive to, then say what to write, in any language. Emo
 
 To do this it saves your iPhone’s clipboard, briefly replaces it with the text and returns the original about a second later. If you copy something in the meantime, your new copy stays. Skydive never overwrites a clipboard it can’t read first. Clipboard contents stay in memory on the iPhone, are never logged and aren’t sent to OpenAI. With Universal Clipboard on, nearby devices signed in to your Apple Account may briefly see the pasted text. Some fields refuse pasted text.
 
+## When the screen stops
+
+Opening a large app such as Tencent Video can leave the iPhone short of memory. iOS may then close the service that sends Skydive the screen. Skydive keeps the session, pauses its actions and retries for up to 20 seconds. If the screen doesn’t come back, the session ends and says so. Closing large apps you aren’t using makes this less likely.
+
+## Landscape apps
+
+When an app, game or video turns the screen to landscape, Skydive follows it and touches the right spot in either direction. It pauses for a moment while the screen turns and never touches a landscape screen until iOS reports which way it faces. Start sessions in portrait; Skydive’s own screens stay upright.
+
+Skydive looks, thinks and then acts, so it suits turn-based games and menus. It’s too slow for action games, and many online games forbid automated play.
+
+Video controls often hide before Skydive has seen them. For buttons such as full screen or pause, it can tap the video and then the button about a second later.
+
+## Two-finger gestures
+
+On the iPhone’s screen, Skydive can also zoom, rotate, drag with two fingers, and hold one finger down while another taps. Try “Zoom in on the map”, “Turn the map around” or “Show the map in 3D”. If a session stops or loses its connection during a gesture, it lifts both fingers first when it still can. Some apps ignore a second finger while the first is busy. These gestures aren’t available on CarPlay.
+
 ## Approving actions
 
 **Settings → Approving actions** decides what Skydive may do on the iPhone or CarPlay without asking:
@@ -140,7 +156,7 @@ Use CarPlay control only when parked, or as a passenger.
 
 ### Reading feedback and reviewing a run
 
-The compact Dynamic Island shows five microphone bars while listening, and switches to a short preview when Skydive replies. The app checks the latest sound levels every 40 ms while backgrounded and skips redundant updates. The flower turns as Skydive performs actions or changes state. iOS controls how often the display refreshes. Press and hold to read the full preview. Skydive asks iOS to expand the Island only for answers, explicit spoken replies, and issues or questions for you—routine UI actions stay quiet. Progress updates stay quiet. iOS controls expansion and may play a sound. If screen updates or touch control stall, press and hold the Island for recovery instructions.
+The compact Dynamic Island shows five microphone bars while listening, and switches to a short preview when Skydive replies. The app checks the latest sound levels every 40 ms while backgrounded and skips redundant updates. The flower turns as Skydive performs actions or changes state. iOS controls how often the display refreshes. Press and hold to read the full preview. Skydive asks iOS to expand the Island only for answers, explicit spoken replies, and issues or questions for you—routine UI actions stay quiet. Progress updates and short waits for the screen stay quiet. While it is expanded, Skydive doesn’t touch the area it covers, because that would open Skydive. iOS controls expansion and may play a sound. If screen updates or touch control stall, press and hold the Island for recovery instructions.
 
 Choose **Settings → Hide reply previews** to keep reply text in Skydive. If Live Activities are unavailable, Skydive sends replies as notifications while you’re in another app. It asks for notification permission when you first pair or start a session. If you decline, you can still read answers in the app.
 

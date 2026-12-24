@@ -3,11 +3,11 @@ import Foundation
 // Keep timings, app build and fixed categories only. No command payloads or message text.
 struct GlideReport: Codable, Sendable {
     enum End: String, Codable {
-        case stopped, setupInterrupted, connectionFailed, phoneDisconnected, channelClosed
+        case stopped, setupInterrupted, connectionFailed, phoneDisconnected, screenStopped, channelClosed
         case serviceEnded, serviceError, confirmation, safetyBlocked, hangup, invalidEvent, replyFailed
     }
     enum Kind: String, Codable {
-        case launch, shortcut, screenshot, home, move, click, drag, hold, scroll, hotkey, press, text, send, release
+        case launch, shortcut, screenshot, home, move, click, drag, hold, scroll, hotkey, press, text, send, release, gesture
         case wait, sleep, inspect, confirm, hangup, feedback, unknown
         init(command: String?) {
             guard let command, command.hasPrefix("computer.") else { self = .unknown; return }

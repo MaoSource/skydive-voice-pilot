@@ -218,6 +218,9 @@ import Foundation
         }
     }
 
+    /// Seconds until an alert stops covering the top of the screen.
+    var expandedFor: Double { max(0, dispatch.expandedUntil - ProcessInfo.processInfo.systemUptime) }
+
     func performedAction() {
         guard Self.isLive(current), state.sharingActive else { return }
         let now = ProcessInfo.processInfo.systemUptime
