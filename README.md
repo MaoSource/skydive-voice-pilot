@@ -105,6 +105,8 @@ Opening a large app such as Tencent Video can leave the iPhone short of memory. 
 
 Turn on **Smooth screen** above the Start button to let Skydive use an iOS screen recording instead of a series of screenshots. It sees changes sooner, which helps with scrolling and animations. iOS asks for permission each time you start a session and shows that the screen is being recorded. If you decline or stop the recording, the session continues with screenshots. The recording ends with the session.
 
+Skydive can also press several buttons in a row, such as the digits of a number, without waiting for OpenAI to look at each one. Before every press it checks that the screen still has the same layout. If the screen changes, it drops the remaining presses and looks again.
+
 Frames go straight to Skydive and follow the same sharing rules as screenshots: OpenAI receives at most about eight a second. Nothing is saved, and the recording doesn’t use the microphone. CarPlay sessions always use screenshots.
 
 ## Landscape apps

@@ -227,6 +227,10 @@ struct SessionVault {
         Choose points well inside the content, away from screen edges, panels and buttons. If a gesture fails, use a point nearer the middle of the content. Wait for a new image after each one and check the change before repeating.
         Use normal clicks, drags and computer.scroll for everything one finger can do. The approval rules below also apply to whatever a gesture touches.
         """ : ""
+        // Only recorded frames come often enough to check the screen between taps.
+        let runs = UserDefaults.standard.bool(forKey:SmoothScreen.key) ? """
+        When several taps are needed on buttons that stay in place, such as the digits and signs on a calculator or a phone keypad, send all of those clicks at once without waiting for a new image between them. This client checks the screen before each one. If a result is failed, that tap and all later ones were not pressed: look at the new image and continue from there. Never do this for passwords, codes, or anything that sends, calls, pays, deletes, submits or confirms. Tap those on their own after checking a new image.
+        """ : ""
         let submit = """
         To send a typed message or submit a search, use this order: type the text, wait for a new image, check the recipient and text, then send a single computer.text command with exactly [[skydive:send]]. Do not tap anything between typing and sending. This client presses the Return key locally, which sends in QQ, WeChat, Messages and most other chat apps. Always use it before trying a Send button. The approval rules below apply to it.
         If its result is failed, that command pressed nothing, usually because the screen was still updating. Wait for a new image and, if the text is still in the field, send [[skydive:send]] again.
@@ -277,6 +281,7 @@ struct SessionVault {
         Coordinates are absolute image pixels from the top left. A left click taps. Drag to swipe. \(typing)
         \(submit)
         \(gestures)
+        \(runs)
         For vertical lists use computer.scroll instead of drags. Use negative dy for later rows, positive for earlier.
         Use one step at a time: magnitude 2 for a fine correction (8%), 8 for normal (25%), 20 for far (64%).
         After a scroll wait for a new image. Never queue taps or extra scrolls based on the old screen.
@@ -338,6 +343,8 @@ struct SessionVault {
         return answer
     }
 }
+
+enum SmoothScreen { static let key = "skydive.smoothScreen" }
 
 /// How much the assistant may do on the iPhone or CarPlay without asking first. These are
 /// instructions to the assistant, not a technical barrier.

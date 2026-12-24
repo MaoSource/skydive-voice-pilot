@@ -308,6 +308,39 @@ precondition(feedback.canSample(previous:lift-0.1,frame:lift+0.15))
 precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.15))
 precondition(feedback.ready(previous:lift+0.15,frame:lift+0.3))
 precondition(!feedback.accepts(arrival:20,kind:"computer.click"))
+// After a refusal, the rest of the run is refused too, however late it arrives.
+var cut = NavigationFeedback()
+cut.began(at:Date(),tap:true); cut.published(at:10)
+precondition(cut.unseen(arrival:10.2) && !cut.unseen(arrival:10.3) && cut.accepts(arrival:10.3,kind:"computer.click"))
+cut.refused(at:10.3)
+precondition(!cut.accepts(arrival:10.6,kind:"computer.click") && cut.accepts(arrival:10.7,kind:"computer.click"))
+// A run of taps: nothing before the first tap, no other input, not during a hold or a halt, and none after a refusal.
+var run = TapChain()
+precondition(!run.permits(kind:"computer.click",holding:false,halted:false))
+run.tapped(queued:false)
+precondition(!run.running && run.permits(kind:"computer.click",holding:false,halted:false) && run.permits(kind:"computer.move",holding:false,halted:false))
+precondition(!run.permits(kind:"computer.click",holding:true,halted:false) && !run.permits(kind:"computer.click",holding:false,halted:true))
+for kind in ["computer.text","computer.press","computer.scroll","computer.drag","computer.release","computer.hotkey"] {
+    precondition(!run.permits(kind:kind,holding:false,halted:false))
+}
+run.tapped(queued:true); precondition(run.running && run.count == 2)
+run.end(); precondition(!run.permits(kind:"computer.click",holding:false,halted:false))
+run.tapped(queued:false); for _ in 0..<29 { run.tapped(queued:true) }
+precondition(!run.permits(kind:"computer.click",holding:false,halted:false))
+func waiting(_ types: [String], op: String = "ready") -> CommandQueue.Kind {
+    CommandQueue.kind(try! JSONSerialization.data(withJSONObject:["type":"computer.commands","updates":types.map { ["op":op,"command_id":"a","command":["type":$0]] as [String:Any] }]))
+}
+precondition(waiting(["computer.move","computer.click"]) == .taps && waiting(["computer.move"]) == .other)
+precondition(waiting(["computer.click","computer.text"]) == .other && waiting(["computer.click"],op:"started") == .silent)
+precondition(waiting(["computer.click","computer.confirm"]) == .halt && waiting(["computer.hangup"]) == .halt)
+for type in ["computer.safety.started","error","session.closed"] { precondition(CommandQueue.kind(Data("{\"type\":\"\(type)\"}".utf8)) == .halt) }
+let queue = CommandQueue()
+precondition(!queue.tapIsNext && !queue.halted)
+queue.add(.silent); queue.add(.taps); queue.add(.halt)
+precondition(queue.tapIsNext && queue.halted)
+queue.took(); queue.took()
+precondition(!queue.tapIsNext && queue.halted)
+queue.took(); queue.took(); precondition(!queue.halted)
 // Recorded frames: a settled view goes at once, anything else after 0.4 s.
 feedback.instant = true
 feedback.began(at:lift,tap:true,target:CGPoint(x:0.5,y:0.5))
@@ -316,9 +349,12 @@ precondition(!feedback.ready(previous:lift+0.05,frame:lift+0.1,settled:true))
 precondition(!feedback.ready(previous:lift+0.1,frame:lift+0.25))
 precondition(feedback.ready(previous:lift+0.1,frame:lift+0.25,settled:true))
 precondition(feedback.ready(previous:lift+0.35,frame:lift+0.41))
+precondition(feedback.ready(previous:lift+0.1,frame:lift+0.16,chained:true) && !feedback.ready(previous:lift+0.1,frame:lift+0.14,chained:true))
 feedback.began(at:lift)
 precondition(!feedback.ready(previous:lift+0.1,frame:lift+0.3,settled:true))
 feedback.instant = false
+feedback.began(at:lift,tap:true,target:CGPoint(x:0.5,y:0.5))
+precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.3,chained:true))
 print("Post-tap frame and stale click rejection passed")
 print("In-flight capture, page settling, queued gesture and fresh navigation checks passed")
 print("Touch delivery and account window checks passed")

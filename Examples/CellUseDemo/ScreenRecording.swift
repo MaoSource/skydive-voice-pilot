@@ -8,7 +8,7 @@ import ScreenCaptureKit
 /// always for CarPlay, sessions use screenshots.
 @MainActor @Observable final class ScreenRecording: NSObject {
     static let shared = ScreenRecording()
-    static let key = "skydive.smoothScreen"
+    static let key = SmoothScreen.key
     private(set) var on = false
     var available: Bool { SCContentSharingPicker.shared.isAvailable }
 

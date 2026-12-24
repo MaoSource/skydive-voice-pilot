@@ -116,6 +116,29 @@ import Foundation
                 tapTarget:point,reference:press-0.1,tapEnded:press,recorded:true)
             precondition(f?.switchChanged == green)
         }
+        // A run of taps goes on while the layout and the next button stay the same.
+        let run = SkydiveRenderer(width:64,height:128), key = CGPoint(x:0.5,y:0.5)
+        func tapRun(_ image: CGImage, _ at: Date, chained: Bool) async -> PreparedScreen? {
+            await run.prepare(image,time:at+0.15,compareWith:nil,tapTarget:key,reference:at-0.1,tapEnded:at,recorded:true,chained:chained)
+        }
+        let noAnchor = await run.holds(picture(false),at:key)
+        precondition(!noAnchor)
+        _ = await run.prepare(picture(false),time:t+29.9,compareWith:nil)
+        let one = await tapRun(picture(false,row:100),t+30,chained:false)
+        precondition(one?.kept == true)
+        let two = await tapRun(picture(true,row:100),t+30.25,chained:true)
+        precondition(two?.kept == true)
+        var holds = await run.holds(picture(true,row:100),at:key); precondition(holds)
+        // Something new under the next tap, or a new screen.
+        holds = await run.holds(picture(false,row:100,green:true),at:CGPoint(x:0.88,y:0.5)); precondition(!holds)
+        holds = await run.holds(gray(0.9),at:key); precondition(!holds)
+        let new = await tapRun(gray(0.9),t+30.5,chained:true)
+        precondition(new?.kept == false)
+        // The next run starts from the view it can see.
+        _ = await run.prepare(gray(0.9),time:t+30.9,compareWith:nil)
+        let again = await tapRun(gray(0.9),t+31,chained:false)
+        precondition(again?.kept == true)
+        print("Runs of taps, changed buttons and changed screens passed")
         // A video in the page holds a scroll for half a second, whole-page movement for one.
         let play = t+20
         for (delay,row,expected) in [(0.13,40,true),(0.27,60,true),(0.42,40,true),(0.56,60,false)] {

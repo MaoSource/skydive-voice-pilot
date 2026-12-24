@@ -325,6 +325,7 @@ enum GlideControlState: Equatable {
 struct NavigationFeedback {
     private(set) var pending: Date?
     private var publishedAt = -Double.infinity
+    private var refusedUntil = -Double.infinity
 
     private(set) var vertical = false
 
@@ -350,10 +351,10 @@ struct NavigationFeedback {
         return ready(previous:previous,frame:frame)
     }
 
-    func ready(previous: Date, frame: Date, switchChanged: Bool = false, settled: Bool = false) -> Bool {
+    func ready(previous: Date, frame: Date, switchChanged: Bool = false, settled: Bool = false, chained: Bool = false) -> Bool {
         guard let pending else { return true }
         if tap, target != nil, switchChanged, frame > previous, frame.timeIntervalSince(pending) >= 0.12 { return true }
-        if tap, instant, settled, frame > previous, frame.timeIntervalSince(pending) >= 0.15 { return true }
+        if tap, instant, settled || chained, frame > previous, frame.timeIntervalSince(pending) >= 0.15 { return true }
         let minimum = tap ? (instant ? 0.4 : 0.12) : (vertical ? 0.24 : (instant ? 0.5 : 0.35))
         return previous > pending && frame > previous && frame.timeIntervalSince(pending) >= minimum
     }
@@ -370,9 +371,56 @@ struct NavigationFeedback {
     func accepts(arrival: Double, kind: String?) -> Bool {
         switch kind {
         case "computer.inspect", "computer.sleep", "computer.wait": return true
-        default: return pending == nil && arrival >= publishedAt
+        default: return pending == nil && arrival >= max(publishedAt,refusedUntil)
         }
     }
+
+    /// The assistant needs longer than this to see a view and answer it, so a tap this
+    /// soon still belongs to the run before it.
+    func unseen(arrival: Double) -> Bool { arrival < publishedAt+0.25 }
+
+    /// The rest of a run may still be arriving. Pressing it would leave out this tap.
+    mutating func refused(at time: Double) { refusedUntil = time+0.35 }
+}
+
+// The assistant may send a run of taps, such as the digits of a number, before it has
+// seen the first one work. They all rely on the view before the first tap, so they may
+// go only while the screen still looks like that. One refusal ends the whole run.
+struct TapChain {
+    private(set) var count = 0
+    var running: Bool { count > 1 }
+
+    func permits(kind: String?, holding: Bool, halted: Bool) -> Bool {
+        (kind == "computer.move" || kind == "computer.click") && (1..<30).contains(count) && !holding && !halted
+    }
+    mutating func tapped(queued: Bool) { count = queued ? count+1 : 1 }
+    mutating func end() { count = 0 }
+}
+
+/// What has arrived but isn't handled yet. Written off the main thread.
+final class CommandQueue: @unchecked Sendable {
+    enum Kind { case taps, halt, silent, other }
+    private let lock = NSLock()
+    private var waiting = [Kind]()
+
+    static func kind(_ data: Data) -> Kind {
+        guard let event = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return .other }
+        switch event["type"] as? String {
+        case "computer.safety.started", "computer.safety.finished", "error", "session.closed": return .halt
+        case "computer.commands": break
+        default: return .silent
+        }
+        let kinds = (event["updates"] as? [[String:Any]] ?? []).filter { $0["op"] as? String == "ready" }
+            .map { ($0["command"] as? [String:Any])?["type"] as? String }
+        if kinds.isEmpty { return .silent }
+        if kinds.contains("computer.confirm") || kinds.contains("computer.hangup") { return .halt }
+        return kinds.contains("computer.click") && kinds.allSatisfy { $0 == "computer.click" || $0 == "computer.move" } ? .taps : .other
+    }
+
+    func add(_ kind: Kind) { lock.withLock { waiting.append(kind) } }
+    func took() { lock.withLock { if !waiting.isEmpty { waiting.removeFirst() } } }
+    var tapIsNext: Bool { lock.withLock { waiting.first { $0 != .silent } == .taps } }
+    var halted: Bool { lock.withLock { waiting.contains(.halt) } }
 }
 
 // Local routing never forwards a supplied URL, shortcut name or arguments.

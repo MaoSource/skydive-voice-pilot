@@ -31,6 +31,8 @@ struct PreparedScreen: @unchecked Sendable {
     var settled = false
     /// When the screen last changed after a tap.
     var stillSince: Date?
+    /// Apart from small changes, still the view before the first tap of a run.
+    var kept = false
 }
 
 actor SkydiveRenderer {
@@ -40,6 +42,7 @@ actor SkydiveRenderer {
     // The view shared before a tap, and the first of the unchanged frames since.
     private var tapped: Date?
     private var before: CVPixelBuffer?
+    private var anchor: CVPixelBuffer?
     private var still: (buffer: CVPixelBuffer, since: Date)?
     private let width: Int
     private let height: Int
@@ -111,11 +114,7 @@ actor SkydiveRenderer {
         return time.timeIntervalSince(still.since) >= (answer.changed*10 > answer.samples ? 0.12 : 0.2)
     }
 
-    /// `recorded` frames come often enough to see when the screen stops changing.
-    func prepare(_ image:CGImage, time:Date, compareWith:Date?, scrollEnded:Date? = nil,
-                 tapTarget: CGPoint? = nil, reference: Date? = nil,
-                 tapEnded: Date? = nil, recorded: Bool = false) -> PreparedScreen? {
-        guard !Task.isCancelled else { return nil }
+    private func draw(_ image: CGImage) -> CVPixelBuffer? {
         if pool == nil {
             let format: [CFString:Any] = [
                 kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary,
@@ -138,6 +137,48 @@ actor SkydiveRenderer {
         context.setBlendMode(.copy)
         context.draw(image,in:CGRect(x:0,y:0,width:width,height:height))
         context.flush()
+        return pixel
+    }
+
+    private func kept(base: UnsafeRawPointer, stride: Int) -> Bool {
+        guard let anchor, let moved = changes(anchor,base:base,stride:stride) else { return false }
+        return moved.changed*100 <= moved.samples*8
+    }
+
+    /// Whether the next tap of a run would land on what the assistant saw there.
+    func holds(_ image: CGImage, at point: CGPoint) -> Bool {
+        guard let anchor, let pixel = draw(image), CVPixelBufferGetBytesPerRow(anchor) == CVPixelBufferGetBytesPerRow(pixel),
+              CVPixelBufferLockBaseAddress(pixel,.readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(pixel,.readOnly) }
+        let stride = CVPixelBufferGetBytesPerRow(pixel)
+        guard let base = CVPixelBufferGetBaseAddress(pixel), kept(base:base,stride:stride),
+              CVPixelBufferLockBaseAddress(anchor,.readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(anchor,.readOnly) }
+        guard let old = CVPixelBufferGetBaseAddress(anchor) else { return false }
+        let cx = Int(point.x*Double(width)), cy = Int(point.y*Double(height)), reach = max(4,min(width,height)/14)
+        var changed = 0, samples = 0
+        for y in Swift.stride(from:max(0,cy-reach),to:min(height,cy+reach),by:max(1,width/240)) {
+            for x in Swift.stride(from:max(0,cx-reach),to:min(width,cx+reach),by:max(1,width/240)) {
+                let offset = y*stride + x*4
+                for channel in 0..<3 where abs(Int(base.load(fromByteOffset:offset+channel,as:UInt8.self))
+                                             - Int(old.load(fromByteOffset:offset+channel,as:UInt8.self))) > 24 {
+                    changed += 1; break
+                }
+                samples += 1
+            }
+        }
+        return samples > 0 && changed*100 <= samples*3
+    }
+
+    /// `recorded` frames come often enough to see when the screen stops changing.
+    func prepare(_ image:CGImage, time:Date, compareWith:Date?, scrollEnded:Date? = nil,
+                 tapTarget: CGPoint? = nil, reference: Date? = nil,
+                 tapEnded: Date? = nil, recorded: Bool = false, chained: Bool = false) -> PreparedScreen? {
+        guard !Task.isCancelled, let pixel = draw(image),
+              CVPixelBufferLockBaseAddress(pixel,.readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixel,.readOnly) }
+        let stride = CVPixelBufferGetBytesPerRow(pixel)
+        guard let base = CVPixelBufferGetBaseAddress(pixel) else { return nil }
         // Compare two distinct post-action captures. A short minimum gap
         // avoids treating a burst of identical decoder output as settled.
         if let lift = scrollEnded, time.timeIntervalSince(lift) < (recorded ? 1 : 2) {
@@ -201,6 +242,7 @@ actor SkydiveRenderer {
         if tapEnded != tapped {
             tapped = tapEnded
             before = tapEnded != nil && reference == previousTime ? previous : nil
+            if !chained { anchor = before }
             still = nil
         }
         let old = tapEnded != nil ? before : (reference == previousTime ? previous : nil)
@@ -209,6 +251,7 @@ actor SkydiveRenderer {
         previous = pixel
         previousTime = time
         return PreparedScreen(buffer:pixel,duplicate:false,settleLimitReached:scrollEnded != nil,switchChanged:changed,settled:settled,
-                              stillSince:tapEnded != nil ? still?.since : nil)
+                              stillSince:tapEnded != nil ? still?.since : nil,
+                              kept:recorded && tapEnded != nil && kept(base:base,stride:stride))
     }
 }

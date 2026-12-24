@@ -90,6 +90,7 @@ struct GlideReport: Codable, Sendable {
         var tapFrames: Int?
         var tapDelayMs: Int?
         var settledTaps: Int?
+        var chainedTaps: Int?
         var movingFrames: Int?
         var settleLimitHits: Int?
         var navigationFrames: Int?
@@ -287,6 +288,10 @@ struct GlideReport: Codable, Sendable {
         report.actions[index].movedMs = moved.map { Int(max(0,$0)*1000) }
         if let delay { report.actions[index].screenMs = Int(max(0,delay)*1000) }
         else { report.actions[index].timedOut = true }
+    }
+    func chainedTap() {
+        let count = report.performance?.chainedTaps ?? 0
+        report.performance?.chainedTaps = count+1
     }
     func tapFrame(delay: TimeInterval, settled: Bool = false, moved: TimeInterval? = nil) {
         if settled {

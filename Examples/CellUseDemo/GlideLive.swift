@@ -22,6 +22,7 @@ private struct IncomingFeedback: Sendable {
 private final class Events: NSObject, RTCDataChannelDelegate {
     let stream: AsyncStream<IncomingEvent>
     let feedbackStream: AsyncStream<IncomingFeedback>
+    let queue = CommandQueue()
     private let sink: AsyncStream<IncomingEvent>.Continuation
     private let feedbackSink: AsyncStream<IncomingFeedback>.Continuation
     override init() {
@@ -41,11 +42,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             if case .ignore = fast { return }
             if case .dropped = feedbackSink.yield(IncomingFeedback(feedback:fast,arrival:arrival)) {
                 if case .inkBatch = fast {
+                    queue.add(.other)
                     if case .dropped = sink.yield(IncomingEvent(data:buffer.data,arrival:arrival)) { sink.finish() }
                 }
             }
             return
         }
+        queue.add(CommandQueue.kind(buffer.data))
         if case .dropped = sink.yield(IncomingEvent(data:buffer.data,arrival:arrival)) { sink.finish() }
     }
     func finish() {
@@ -208,6 +211,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var contactTimeout: Task<Void,Never>?
     private var scrollInFlight = false
     private var feedback = NavigationFeedback()
+    private var chain = TapChain()
+    /// The next command is another tap, so its predecessor needn't wait for animations.
+    private var tapFollows = false
+    @ObservationIgnored private var renderer: SkydiveRenderer?
     private var contactStart = 0.0
     private var lastMovement = 0.0
     private var touching = false
@@ -547,6 +554,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         cursor = GlideCursor(screen:originalSize,car:car)
         let id = generation
         feedback = NavigationFeedback()
+        chain = TapChain()
+        renderer = nil
         diagnostics.start(at:origin,tappedAt:tappedAt)
         usageAccount = account
         diagnostics.measureStart(meter)
@@ -655,6 +664,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         }
         pump = Task {
             var renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
+            self.renderer = renderer
             var processed = Date.distantPast
             var pacing = ScreenPacing()
             var wait = ControlWait()
@@ -663,6 +673,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 let frame = model.latestFrame
                 if let frame, follow(frame) {
                     renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
+                    self.renderer = renderer
+                    chain.end()
                 }
                 let state = GlideControlState.evaluate(
                     sameDevice: device != nil && model.session?.id == device?.id,
@@ -725,12 +737,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     let scroll = feedback.vertical ? pending : nil
                     let result = await renderer.prepare(f.image,time:stamp,compareWith:compare ? frameTime : nil,
                                                         scrollEnded:scroll,tapTarget:feedback.target,reference:frameTime,
-                                                        tapEnded:feedback.tap ? pending : nil,recorded:f.recorded)
+                                                        tapEnded:feedback.tap ? pending : nil,recorded:f.recorded,chained:chain.running)
                     guard !Task.isCancelled, before == transition, streaming,
                           leftApp == model.backgrounded, stamp > shareAfter,
                           model.inputReady, model.session?.id == device?.id,
                           data.readyState == .open, valid(f), model.latestFrame.map(valid) == true else { continue }
-                    guard !scrollInFlight, pending == feedback.pending, let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged,settled:result.settled) else { continue }
+                    guard !scrollInFlight, pending == feedback.pending, let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged,settled:result.settled,
+                                                                chained:result.kept && (tapFollows || listener.queue.tapIsNext)) else { continue }
                     pacing.rendered(duplicate:result.duplicate)
                     if result.moving {
                         processed = stamp
@@ -767,7 +780,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         }
         for await bytes in listener.stream {
             try Task.checkCancellation()
-            try await receive(bytes.data,model,arrival:bytes.arrival)
+            listener.queue.took()
+            try await receive(bytes.data,model,arrival:bytes.arrival,queue:listener.queue)
         }
         try Task.checkCancellation()
         stop(String(localized:"Channel closed."), .channelClosed)
@@ -876,7 +890,20 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         upright(f) && screenSize(f) == originalSize && (0...1.5).contains(-f.metadata.receivedAt.timeIntervalSinceNow)
     }
 
-    private func receive(_ bytes: Data, _ model: ProbeModel, arrival: Double) async throws {
+    /// Compare the newest frame with the view the assistant relied on. The last button
+    /// may still be fading, so look again for a moment.
+    private func steady(_ point: CGPoint, _ model: ProbeModel) async -> Bool {
+        let end = ContinuousClock.now.advanced(by:.milliseconds(400))
+        repeat {
+            guard streaming, let renderer else { return false }
+            if let f = model.latestFrame, f.recorded, valid(f), f.metadata.receivedAt.timeIntervalSince(lastAction) >= 0.12,
+               await renderer.holds(f.image,at:point) { return true }
+            do { try await Task.sleep(for:.milliseconds(40)) } catch { return false }
+        } while ContinuousClock.now < end
+        return false
+    }
+
+    private func receive(_ bytes: Data, _ model: ProbeModel, arrival: Double, queue: CommandQueue) async throws {
         failure = .invalidEvent
         guard let event = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { return }
         if let progress = SessionNote.label(event) {
@@ -970,6 +997,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             var pickupMs: Int?
             var serviceMs: Int?
             var unconfirmed = false
+            var queued = false
             var clipboardKept = false
             var scrollStep: GlideReport.Scroll?
             var tapPoint: CGPoint?
@@ -983,7 +1011,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 let current = transition
                 guard streaming, leftApp == model.backgrounded,
                       launch != nil || GlideCursor.permitsCommand(body, outsideApp:outsideApp) else { throw GlideError("Screen control paused.") }
-                guard feedback.accepts(arrival:arrival,kind:kind) else {
+                queued = !feedback.accepts(arrival:arrival,kind:kind) ||
+                    (feedback.instant && chain.count > 0 && kind == "computer.click" && feedback.unseen(arrival:arrival))
+                guard !queued || (!car && feedback.instant && feedback.pending == nil && launch == nil &&
+                                  chain.permits(kind:kind,holding:touching || cursor.dragStart != nil,halted:queue.halted)) else {
                     issue = .oldView
                     throw GlideError("Waiting for a command based on the new screen.")
                 }
@@ -1195,6 +1226,14 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     default: break
                     }
                     if case let .tap(x,y) = action { tapped = true; tapPoint = CGPoint(x:x,y:y) }
+                    if queued, let tapPoint {
+                        let unchanged = await steady(tapPoint,model)
+                        guard unchanged, !checking, !queue.halted, transition == current else {
+                            tapped = false
+                            issue = .oldView
+                            throw GlideError("The screen changed during a run of taps.")
+                        }
+                    }
                     let size = originalSize
                     issue = .deliveryFailed
                     if case let .swipe(x,y,endX,endY,_) = action {
@@ -1223,6 +1262,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     if case .typeText = action { sendGuard.typed(at:ProcessInfo.processInfo.systemUptime) }
                     inputs += 1; lastAction = Date()
                 }
+                if tapped {
+                    chain.tapped(queued:queued)
+                    if queued { diagnostics.chainedTap() }
+                } else if kind != "computer.move" { chain.end() }
                 try Task.checkCancellation()
                 let outcome: GlideReport.Result = unconfirmed ? .deliveryFailed : (inputs > before ? .accepted : .processed)
                 diagnostics.record(actionKind,outcome,since:began,arrival:arrival,scroll:scrollStep,
@@ -1241,6 +1284,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     feedback.began(at:lastAction,vertical:verticalScroll,tap:tapped,target:tapPoint)
                     if navigated { cursor = cursor.cleared }
+                    tapFollows = updates[(index+1)...].contains { ($0["command"] as? [String:Any])?["type"] as? String == "computer.click" }
+                    defer { tapFollows = false }
                     // Wait for a post-input image before acknowledging a tap or lift. If
                     // capture stalls, retain the guard against stale input.
                     let timeout = ContinuousClock.now.advanced(by:.milliseconds(2600))
@@ -1253,6 +1298,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                 }
             } catch {
+                chain.end()
+                if queued, feedback.instant, kind == "computer.click" { feedback.refused(at:ProcessInfo.processInfo.systemUptime) }
                 try Task.checkCancellation()
                 cancelContact()
                 if let delivery = error as? PhoneInputDelivery.Failure {
