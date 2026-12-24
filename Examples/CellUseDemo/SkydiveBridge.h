@@ -17,6 +17,10 @@ int32_t skydive_carplay_status(void);
 // image whose direction is unknown. Touches always use the image's own axes.
 int32_t skydive_screen_turn(void);
 
+// Call with true for every frame of a screen recording. Screenshots pause while
+// frames keep coming, and return after a second without one, or at once with false.
+void skydive_screen_recorded(bool on);
+
 // Puts text on the phone's clipboard, then returns the original after Command-V.
 // Poll gives zero while pending, one when ready to paste, two once restored and
 // a negative number on failure.

@@ -99,7 +99,13 @@ To do this it saves your iPhone’s clipboard, briefly replaces it with the text
 
 ## When the screen stops
 
-Opening a large app such as Tencent Video can leave the iPhone short of memory. iOS may then close the service that sends Skydive the screen. Skydive keeps the session, pauses its actions and retries for up to 20 seconds. If the screen doesn’t come back, the session ends and says so. Closing large apps you aren’t using makes this less likely.
+Opening a large app such as Tencent Video can leave the iPhone short of memory. iOS may then close the service that sends Skydive the screen. Skydive keeps the session, pauses its actions and retries for up to 20 seconds. If the screen doesn’t come back, the session ends and says so. Closing large apps you aren’t using makes this less likely. **Smooth screen** avoids that service while it is on.
+
+## Smooth screen
+
+Turn on **Smooth screen** above the Start button to let Skydive use an iOS screen recording instead of a series of screenshots. It sees changes sooner, which helps with scrolling and animations. iOS asks for permission each time you start a session and shows that the screen is being recorded. If you decline or stop the recording, the session continues with screenshots. The recording ends with the session.
+
+Frames go straight to Skydive and follow the same sharing rules as screenshots: OpenAI receives at most about eight a second. Nothing is saved, and the recording doesn’t use the microphone. CarPlay sessions always use screenshots.
 
 ## Landscape apps
 
@@ -166,7 +172,7 @@ Open **Settings → Usage & history** and choose a run. The timeline shows when 
 
 ### Screen capture and microphone
 
-Skydive streams a sequence of screenshots over WebRTC. It skips duplicate frames, waits for fresh images after taps and checks whether a list is still moving after a scroll. Fast animations can still make the next action take longer.
+Skydive streams a sequence of screenshots over WebRTC, or frames from an iOS screen recording when **Smooth screen** is on. It skips duplicate frames, waits for fresh images after taps and checks whether a list is still moving after a scroll. Fast animations can still make the next action take longer.
 
 Use **Settings → Test microphone** to check sound locally without starting a session. **Test phone control** checks screenshot capture over the local VPN. Neither test sends audio or screenshots to OpenAI.
 
@@ -194,7 +200,7 @@ Use **Settings → Test microphone** to check sound locally without starting a s
 
 ```sh
 set -e
-for check in audio live reconnect login diagnostics renderer glass; do
+for check in audio live reconnect login diagnostics renderer screen-recording glass; do
   bash "Scripts/test-${check}.sh"
 done
 ```

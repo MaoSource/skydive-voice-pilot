@@ -103,5 +103,6 @@ python3 ../../Scripts/enable-clipboard.py
 python3 ../../Scripts/enable-multi-touch.py
 python3 ../../Scripts/enable-landscape.py
 python3 ../../Scripts/enable-capture-recovery.py
+python3 ../../Scripts/enable-screen-recording.py
 bash Scripts/build-protocol-xcframework.sh
 rsync -a Rust/Artifacts/DeviceHubFFI.xcframework/ ../devicehub/Rust/Artifacts/DeviceHubFFI.xcframework/

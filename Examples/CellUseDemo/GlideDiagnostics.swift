@@ -84,6 +84,7 @@ struct GlideReport: Codable, Sendable {
         var audioSampleMs: Int?
         var signalDetected: Bool?
         var audioRestarts: Int?
+        var recordedFrames: Int?
         var tapFrames: Int?
         var tapDelayMs: Int?
         var movingFrames: Int?
@@ -311,7 +312,11 @@ struct GlideReport: Codable, Sendable {
     func frameWait(since start: Double) {
         report.performance?.frameWaitMs += Int((ProcessInfo.processInfo.systemUptime-start)*1000)
     }
-    func frame(age: TimeInterval) {
+    func frame(age: TimeInterval, recorded: Bool = false) {
+        if recorded {
+            let before = report.performance?.recordedFrames ?? 0
+            report.performance?.recordedFrames = before+1
+        }
         let ms = Int(max(0,age)*1000)
         report.frames += 1
         report.frameAgeTotalMs += ms

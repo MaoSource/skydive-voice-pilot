@@ -330,6 +330,9 @@ struct NavigationFeedback {
 
     private(set) var tap = false
     private(set) var target: CGPoint?
+    /// Recorded frames arrive within milliseconds, before an app has finished its
+    /// transition. A screenshot's own delay used to cover that.
+    var instant = false
 
     mutating func began(at lift: Date, vertical: Bool = false, tap: Bool = false, target: CGPoint? = nil) {
         self.target = target
@@ -349,7 +352,7 @@ struct NavigationFeedback {
     func ready(previous: Date, frame: Date, switchChanged: Bool = false) -> Bool {
         guard let pending else { return true }
         if tap, target != nil, switchChanged, frame > previous, frame.timeIntervalSince(pending) >= 0.12 { return true }
-        let minimum = tap ? 0.12 : (vertical ? 0.24 : 0.35)
+        let minimum = tap ? (instant ? 0.4 : 0.12) : (vertical ? 0.24 : (instant ? 0.5 : 0.35))
         return previous > pending && frame > previous && frame.timeIntervalSince(pending) >= minimum
     }
 

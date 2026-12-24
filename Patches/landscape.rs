@@ -44,6 +44,11 @@ mod landscape {
             }
         }
 
+        /// The direction without an image to compare it with.
+        pub(super) fn reported(name: &str) -> Self {
+            if name == "rot0" { Self::Upright } else { Self::named(name) }
+        }
+
         /// From a point in the image to the same point on the upright phone.
         pub(super) fn point(self, x: u16, y: u16) -> Option<(u16, u16)> {
             match self {

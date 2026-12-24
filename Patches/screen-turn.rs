@@ -20,15 +20,22 @@ impl ScreenTurn {
         landscape::set(if image.width <= image.height {
             landscape::Turn::Upright
         } else {
-            match tokio::time::timeout(Self::LIMIT, self.read()).await {
-                Ok(Some(turn)) => turn,
-                // Never reuse a connection with an answer still on its way.
-                _ => { self.client = None; landscape::Turn::Unknown }
-            }
+            self.ask(landscape::Turn::named).await
         });
     }
 
-    async fn read(&mut self) -> Option<landscape::Turn> {
+    /// The turn when there is no image, during a screen recording.
+    async fn now(&mut self) -> landscape::Turn { self.ask(landscape::Turn::reported).await }
+
+    async fn ask(&mut self, named: fn(&str) -> landscape::Turn) -> landscape::Turn {
+        match tokio::time::timeout(Self::LIMIT, self.read()).await {
+            Ok(Some(name)) => named(&name),
+            // Never reuse a connection with an answer still on its way.
+            _ => { self.client = None; landscape::Turn::Unknown }
+        }
+    }
+
+    async fn read(&mut self) -> Option<String> {
         if self.client.is_none() {
             let port = self.handshake.services.get(Self::SERVICE)?.port;
             let stream = self.adapter.connect_to_service_port(port).await.ok()?;
@@ -37,15 +44,15 @@ impl ScreenTurn {
         let info = self.client.as_mut()?
             .invoke_with_plist("com.apple.coredevice.feature.getdisplayinfo", plist::Dictionary::new())
             .await.ok()?;
-        main_display_turn(&info)
+        main_display_turn(&info).map(str::to_owned)
     }
 }
 
-fn main_display_turn(info: &plist::Value) -> Option<landscape::Turn> {
+fn main_display_turn(info: &plist::Value) -> Option<&str> {
     let main = info.as_dictionary()?.get("displays")?.as_array()?.iter()
         .filter_map(plist::Value::as_dictionary)
         .find(|d| d.get("primary").and_then(plist::Value::as_boolean) == Some(true))?;
-    Some(landscape::Turn::named(main.get("currentOrientation")?.as_string()?))
+    main.get("currentOrientation")?.as_string()
 }
 
 /// The same touch on the upright phone, or nothing if it must be dropped.
@@ -101,7 +108,10 @@ fn touches_follow_the_turned_screen() {
     ]));
     let info = |displays| plist::Value::Dictionary(plist::Dictionary::from_iter([
         ("displays".to_string(), plist::Value::Array(displays))]));
-    assert_eq!(main_display_turn(&info(vec![display(false, "rot90"), display(true, "rot270")])), Some(Turn::ThreeQuarters));
-    assert_eq!(main_display_turn(&info(vec![display(true, "rot0")])), Some(Turn::Unknown));
+    assert_eq!(main_display_turn(&info(vec![display(false, "rot90"), display(true, "rot270")])), Some("rot270"));
     assert_eq!(main_display_turn(&info(vec![display(false, "rot90")])), None);
+    // An upright answer contradicts a wide image, but is fine without one.
+    assert_eq!((Turn::named("rot0"), Turn::reported("rot0")), (Turn::Unknown, Turn::Upright));
+    assert_eq!((Turn::named("rot270"), Turn::reported("rot270")), (Turn::ThreeQuarters, Turn::ThreeQuarters));
+    assert_eq!(Turn::reported("rot180"), Turn::Unknown);
 }

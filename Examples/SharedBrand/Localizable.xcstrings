@@ -5462,6 +5462,46 @@
           }
         }
       }
+    },
+    "Smooth screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流畅画面"
+          }
+        }
+      }
+    },
+    "iOS asks to record the screen each time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次开始时 iOS 会询问是否录屏。"
+          }
+        }
+      }
+    },
+    "Turn on smooth screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启流畅画面"
+          }
+        }
+      }
+    },
+    "Frames from screen recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自录屏的画面"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

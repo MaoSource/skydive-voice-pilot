@@ -503,6 +503,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         microphone?.isEnabled = false; microphone = nil
         transition = UUID()
         frameGate.signal()
+        ScreenRecording.shared.stop()
         frameModel?.liveFrameSignal?.finish()
         frameModel?.liveFrameSignal = nil
         if let model = frameModel, let id = device?.id {
@@ -578,9 +579,17 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 try Task.checkCancellation()
                 if prompts { await ScreenshotSaver.requestAccess() }
                 try Task.checkCancellation()
+                // Only from the iPhone's own screen, where iOS can ask.
+                if prompts && UserDefaults.standard.bool(forKey:ScreenRecording.key) { recordScreen() }
                 try await connect(model,account)
             } catch { if generation == id { stop(error.localizedDescription, failure) } }
         }
+    }
+
+    /// Also offered during a session, for example after the recording was stopped.
+    func recordScreen() {
+        guard active, !car, let frameModel else { return }
+        ScreenRecording.shared.ask(for:frameModel,cursor:cursor)
     }
 
     private func connect(_ model: ProbeModel, _ account: GlideAccount) async throws {
@@ -702,6 +711,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     guard let f = frame, f.metadata.receivedAt > processed else { continue }
                     let stamp = f.metadata.receivedAt
                     let prior = model.previousFrameTime
+                    feedback.instant = f.recorded
                     guard !scrollInFlight, feedback.canSample(previous:prior,frame:stamp) else { continue }
                     let urgent = feedback.pending != nil || touching || frameTime <= max(lastAction,shareAfter)
                     guard pacing.shouldRender(stamp,urgent:urgent) else { continue }
@@ -744,7 +754,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     frameTime = stamp
                     frameGate.signal()
-                    diagnostics.frame(age:-frameTime.timeIntervalSinceNow)
+                    diagnostics.frame(age:-frameTime.timeIntervalSinceNow,recorded:f.recorded)
                 }
             }
         }
@@ -835,10 +845,19 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         car || f.metadata.orientation == .portrait || skydive_screen_turn() > 0
     }
 
+    /// Recorded frames are already scaled down. Count them as the screen they show,
+    /// so that changing between recording and screenshots isn't a new screen.
+    private func screenSize(_ f: RemoteDisplayFrame) -> CGSize {
+        let size = CGSize(width:f.image.width,height:f.image.height)
+        guard f.recorded else { return size }
+        return (size.width > size.height) == (originalSize.width > originalSize.height)
+            ? originalSize : CGSize(width:originalSize.height,height:originalSize.width)
+    }
+
     /// Switch to the phone's new shape after its interface turned. Commands for
     /// the old image are refused until the new one has been shared.
     private func follow(_ f: RemoteDisplayFrame) -> Bool {
-        let size = CGSize(width:f.image.width,height:f.image.height)
+        let size = screenSize(f)
         guard !car, upright(f), size == originalSize || size == CGSize(width:originalSize.height,height:originalSize.width) else { return false }
         let turn = size.width > size.height ? skydive_screen_turn() : 0
         guard size != originalSize || turn != screenTurn else { return false }
@@ -853,8 +872,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
 
     private func valid(_ f: RemoteDisplayFrame) -> Bool {
-        upright(f) && f.image.width == Int(originalSize.width) &&
-        f.image.height == Int(originalSize.height) && (0...1.5).contains(-f.metadata.receivedAt.timeIntervalSinceNow)
+        upright(f) && screenSize(f) == originalSize && (0...1.5).contains(-f.metadata.receivedAt.timeIntervalSinceNow)
     }
 
     private func receive(_ bytes: Data, _ model: ProbeModel, arrival: Double) async throws {
@@ -983,7 +1001,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 let verticalDrag = cursor.isVerticalDrag
                 if actionKind == .screenshot {
                     issue = checking ? .safetyCheck : .frameTimeout
-                    guard !checking, let frame = model.latestFrame, valid(frame) else { throw GlideError("Screen unavailable.") }
+                    guard !checking, let frame = await model.fullSizeFrame(), transition == current, streaming, valid(frame) else { throw GlideError("Screen unavailable.") }
                     do {
                         try await ScreenshotSaver.save(frame.image)
                         display(SessionNote(.done,String(localized:"Screenshot saved")))

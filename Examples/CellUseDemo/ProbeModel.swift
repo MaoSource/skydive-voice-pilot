@@ -38,6 +38,10 @@ final class ProbeModel {
     @ObservationIgnored private(set) var previousFrameTime = Date.distantPast
     @ObservationIgnored var liveFrameSignal: AsyncStream<Void>.Continuation?
     private(set) var latestFrame: RemoteDisplayFrame?
+    // The newest screenshot while a screen recording supplies latestFrame.
+    @ObservationIgnored private var latestStill: RemoteDisplayFrame?
+    @ObservationIgnored private var wantsStill = false
+    @ObservationIgnored private var recordedCount: UInt64 = 0
     private(set) var receivedFrameCount = 0
     private(set) var lastSelfTapBlocker: String?
     private(set) var targetVisibleAtLastAttempt: Bool?
@@ -546,6 +550,12 @@ final class ProbeModel {
                         guard !Task.isCancelled, let self,
                               self.evidence.generation == generation,
                               frame.metadata.generation.rawValue == opened.id.rawValue else { return }
+                        // One screenshot can still be on its way when a recording takes over.
+                        if let current = self.latestFrame, current.recorded, self.liveFrameSignal != nil,
+                           -current.metadata.receivedAt.timeIntervalSinceNow < 1 {
+                            if self.wantsStill { self.latestStill = frame }
+                            continue
+                        }
                         self.previousFrameTime = self.latestFrame?.metadata.receivedAt ?? .distantPast
                         self.latestFrame = frame
                         self.liveFrameSignal?.yield(())
@@ -823,6 +833,41 @@ final class ProbeModel {
             targetGeometryStatus: targetGeometryStatus, latestFrameKind: latestFrame?.metadata.kind,
             crossAppControlTested: (agentRun?.report.runner.inputs.isEmpty == false) || sequence.actions.contains(where: { $0.commandAttempted }) || selectedTap.commandAttempted || calculator.commandSubmitted)
         return (try? String(decoding: encoder.encode(payload), as: UTF8.self)) ?? "Report encoding failed"
+    }
+
+    /// A frame from the screen recording, for a live iPhone session only.
+    func receive(recorded frame: ScreenFrames.Frame) {
+        guard liveFrameSignal != nil, hasSession, let generation = nativeGeneration,
+              // Touches are turned by the current direction, so an image made
+              // for another one must not be used.
+              frame.turn == skydive_screen_turn() else { return }
+        let time = Date(timeIntervalSinceNow:min(0,frame.time-CACurrentMediaTime()))
+        guard time > latestFrame?.metadata.receivedAt ?? .distantPast else { return }
+        if !wantsStill { skydive_screen_recorded(true) }
+        recordedCount += 1
+        previousFrameTime = latestFrame?.metadata.receivedAt ?? .distantPast
+        latestFrame = RemoteDisplayFrame(metadata:.videoFrame(FrameMetadata(generation:generation,
+            sequenceNumber:recordedCount,receivedAt:time,
+            pixelSize:PixelSize(width:frame.image.width,height:frame.image.height),
+            orientation:frame.turn == 0 ? .portrait : (frame.turn == 90 ? .landscapeLeft : .landscapeRight))),image:frame.image)
+        liveFrameSignal?.yield(())
+    }
+
+    /// The screen in full size. Recorded frames are smaller, so take one screenshot.
+    func fullSizeFrame() async -> RemoteDisplayFrame? {
+        guard latestFrame?.recorded == true else { return latestFrame }
+        latestStill = nil
+        wantsStill = true
+        defer { wantsStill = false; latestStill = nil }
+        skydive_screen_recorded(false)
+        let end = ContinuousClock.now.advanced(by:.seconds(3))
+        while ContinuousClock.now < end, hasSession {
+            if let latestStill { return latestStill }
+            // The recording ended meanwhile, so screenshots are back.
+            if let latestFrame, !latestFrame.recorded { return latestFrame }
+            do { try await Task.sleep(for:.milliseconds(40)) } catch { return nil }
+        }
+        return latestFrame
     }
 
     private func newRun() {

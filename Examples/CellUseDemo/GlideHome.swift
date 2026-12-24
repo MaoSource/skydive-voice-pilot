@@ -31,6 +31,7 @@ struct GlideHome: View {
     @AppStorage("glide.connectedOnce") private var returning = false
     @AppStorage("glide.carPlay") private var carPlay = false
     // The CarPlay widget picks CarPlay for one session, not the saved choice.
+    @AppStorage(ScreenRecording.key) private var smoothScreen = false
     @State private var carOnce = false
     private var canStart: Bool { returning || model.phoneReady }
     @State private var login: Task<Void,Never>?
@@ -196,6 +197,18 @@ struct GlideHome: View {
                         Text("iPhone").tag(false)
                         Text("CarPlay").tag(true)
                     }.pickerStyle(.segmented).frame(maxWidth:240).padding(.bottom,18)
+                }
+                if ScreenRecording.shared.available && !carPlay && !live.active && !account.busy && account.signedIn && canStart && !session.starting {
+                    Toggle(isOn:$smoothScreen) {
+                        VStack(alignment:.leading,spacing:2) {
+                            Text("Smooth screen").font(.subheadline.weight(.medium))
+                            Text("iOS asks to record the screen each time.").font(.footnote).foregroundStyle(ink.opacity(0.67))
+                        }.multilineTextAlignment(.leading)
+                    }.frame(maxWidth:320).padding(.bottom,18)
+                }
+                if live.connected && !live.car && ScreenRecording.shared.available && !ScreenRecording.shared.on {
+                    Button("Turn on smooth screen",systemImage:"record.circle") { live.recordScreen() }
+                        .font(.subheadline.weight(.medium)).padding(.bottom,18)
                 }
                 Button {
                     if session.starting { session.cancelStart() }
@@ -625,6 +638,9 @@ private struct RunDetails: View {
                         if let ms = run.connectionMs { LabeledContent("Live connection",value:"\(ms) ms") }
                         LabeledContent("Audio interruptions",value:String(run.interruptions))
                         LabeledContent("Screen frames per second",value:String(format:"%.1f",run.fps))
+                        if let recorded = run.performance?.recordedFrames {
+                            LabeledContent("Frames from screen recording",value:"\(recorded*100/max(1,run.frames))%")
+                        }
                         LabeledContent("Average frame age",value:"\(run.meanFrameAgeMs) ms")
                         LabeledContent("Control stalls",value:String(run.stalls))
                     }
