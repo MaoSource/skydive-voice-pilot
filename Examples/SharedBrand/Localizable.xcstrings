@@ -5533,6 +5533,46 @@
         }
       }
     },
+    "Look at the screen and make the next move.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看一下屏幕，接着走下一步。"
+          }
+        }
+      }
+    },
+    "Don’t stop. Keep going.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "别停，继续往下做。"
+          }
+        }
+      }
+    },
+    "Think longer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多想一会儿"
+          }
+        }
+      }
+    },
+    "For games and other tasks that need more thought. Every step takes longer and may use more of your account limits. Changes apply from the next session. iPhone screen only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适合棋牌等需要多思考的任务。每一步会更慢，也可能消耗更多账户额度。更改从下次会话开始生效，仅用于 iPhone 屏幕。"
+          }
+        }
+      }
+    },
     "No response. Tell it to continue.": {
       "localizations": {
         "zh-Hans": {

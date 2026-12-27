@@ -8,7 +8,7 @@ struct GlideReport: Codable, Sendable {
     }
     enum Kind: String, Codable {
         case launch, shortcut, screenshot, home, move, click, drag, hold, scroll, hotkey, press, text, send, release, gesture
-        case wait, sleep, inspect, confirm, hangup, feedback, unknown
+        case wait, sleep, inspect, confirm, hangup, feedback, ongoing, unknown
         init(command: String?) {
             guard let command, command.hasPrefix("computer.") else { self = .unknown; return }
             self = Kind(rawValue:String(command.dropFirst(9))) ?? .unknown
@@ -94,6 +94,8 @@ struct GlideReport: Codable, Sendable {
         var tapDelayMs: Int?
         var settledTaps: Int?
         var chainedTaps: Int?
+        /// The reasoning effort asked for, or refused.
+        var effort: String?
         /// When Skydive asked the assistant to go on.
         var continuedAtMs: [Int]?
         /// Start and length of each stretch of 8 seconds or more between two inputs.
@@ -242,6 +244,7 @@ struct GlideReport: Codable, Sendable {
         lastWrite = ProcessInfo.processInfo.systemUptime
         persistSync(report)
     }
+    func effort(_ value: String) { report.performance?.effort = value }
     func connected() { report.connectionMs = elapsed }
     func firstSound() {
         if report.firstSoundMs == nil, let setup = report.phoneSetupMs {

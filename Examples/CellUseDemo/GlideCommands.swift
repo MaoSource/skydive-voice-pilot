@@ -54,6 +54,12 @@ struct GlideCursor {
         }
     }
 
+    /// The assistant marks a long request, such as a game, and nothing is typed.
+    static func requestsOngoing(_ command: [String:Any]) -> Bool {
+        QuickLaunch.reserved(command) && command["text"] as? String == "[[skydive:ongoing]]" &&
+            (command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true)
+    }
+
     /// Handled locally: the current image is saved to Photos and nothing is typed.
     static func requestsScreenshot(_ command: [String:Any]) -> Bool {
         QuickLaunch.reserved(command) && command["text"] as? String == "[[skydive:screenshot]]" &&
@@ -389,15 +395,22 @@ struct AutoContinue {
     /// Inputs that make a task long, and that show it has started again after a stop.
     /// A swipe counts as three.
     static let busy = 30, again = 10
-    /// Quiet seconds before each reminder. The later ones are for an assistant that ignores the first.
-    static let waits = [8.0,12,12,30,60]
+    /// Quiet seconds before each reminder. A resumed assistant acts within about 2 seconds
+    /// and the phrase takes about as long, so an ignored reminder can be repeated soon.
+    static let waits = [8.0,5,6,12,30,60]
     private var inputs = 0, tries = 0
     private var last = -Double.infinity
     private var asked = false, armed = false, known = false
     private var reminded = -Double.infinity
     private var speech: Double?
     private var since = 0
+    /// The assistant said that this is a long request. A card game has few inputs.
+    private var declared = false
+    /// Extra seconds before each reminder, for an assistant that thinks longer.
+    var patience = 0.0
 
+    /// Which reminder in a row was sent last, from 0.
+    var attempt: Int { max(0,tries-1) }
     /// Several reminders brought nothing.
     var ignored: Bool { tries > 3 }
 
@@ -409,21 +422,38 @@ struct AutoContinue {
         if armed { speech = time; since = 0 } else if !known { spoke() }
     }
 
+    mutating func began(at now: Double) {
+        let patience = patience
+        self = AutoContinue()
+        self.patience = patience
+        declared = true; armed = true; known = true; last = now
+    }
+
     mutating func acted(at now: Double) {
-        inputs += 1; last = now; asked = false
-        if let speech {
-            since += 1
-            if since >= 4, now-speech >= 3 { self.speech = nil }
-        }
+        inputs += 1; asked = false
+        worked(at:now)
         if inputs >= (known ? Self.again : Self.busy) { armed = true; known = true; tries = 0 }
+    }
+    /// An input, or a wait for someone else's turn.
+    mutating func worked(at now: Double) {
+        last = max(last,now)
+        if declared { tries = 0 }
+        guard let speech else { return }
+        since += 1
+        if since >= 4, now-speech >= 3 { self.speech = nil }
     }
     /// A sign of life without input, such as a progress label.
     mutating func heard(at now: Double) { last = max(last,now) }
-    /// The assistant said or asked something, or ended the task. Only new work counts again.
-    mutating func spoke() { asked = true; armed = false; inputs = 0; tries = 0; speech = nil }
+    /// The assistant said or asked something. Only new work counts again.
+    mutating func spoke() { asked = true; armed = declared; inputs = 0; tries = 0; speech = nil }
+    /// The assistant ended the task.
+    mutating func ended() { declared = false; spoke() }
 
     mutating func due(at now: Double, clear: Bool) -> Bool {
-        guard clear, armed, !asked, speech == nil, tries < Self.waits.count, now-last >= Self.waits[tries] else { return false }
+        // Game sounds count as speech too. The assistant answers a stop with [done] within
+        // seconds, so without one a long request goes on.
+        if declared, let speech, now-speech >= 20 { self.speech = nil }
+        guard clear, armed, !asked, speech == nil, tries < Self.waits.count, now-last >= Self.waits[tries]+patience else { return false }
         tries += 1; inputs = 0; last = now; reminded = now
         return true
     }
@@ -447,7 +477,7 @@ struct TapChain {
 final class CommandQueue: @unchecked Sendable {
     enum Kind { case taps, halt, silent, other }
     private let lock = NSLock()
-    private var waiting = [Kind]()
+    private var waiting = [(kind: Kind, arrival: Double)]()
 
     static func kind(_ data: Data) -> Kind {
         guard let event = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return .other }
@@ -463,10 +493,16 @@ final class CommandQueue: @unchecked Sendable {
         return kinds.contains("computer.click") && kinds.allSatisfy { $0 == "computer.click" || $0 == "computer.move" } ? .taps : .other
     }
 
-    func add(_ kind: Kind) { lock.withLock { waiting.append(kind) } }
+    func add(_ kind: Kind, at arrival: Double = ProcessInfo.processInfo.systemUptime) { lock.withLock { waiting.append((kind,arrival)) } }
     func took() { lock.withLock { if !waiting.isEmpty { waiting.removeFirst() } } }
-    var tapIsNext: Bool { lock.withLock { waiting.first { $0 != .silent } == .taps } }
-    var halted: Bool { lock.withLock { waiting.contains(.halt) } }
+    var tapIsNext: Bool { lock.withLock { waiting.first { $0.kind != .silent }?.kind == .taps } }
+    var halted: Bool { lock.withLock { waiting.contains { $0.kind == .halt } } }
+
+    /// The assistant sees new images during a wait and may decide before it is over. What
+    /// arrives in the first half second was sent along with the wait and still has to wait.
+    func overtakes(waitBegan start: Double) -> Bool {
+        lock.withLock { waiting.contains { $0.kind != .silent && $0.arrival >= start+0.5 } }
+    }
 }
 
 // Local routing never forwards a supplied URL, shortcut name or arguments.

@@ -42,13 +42,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             if case .ignore = fast { return }
             if case .dropped = feedbackSink.yield(IncomingFeedback(feedback:fast,arrival:arrival)) {
                 if case .inkBatch = fast {
-                    queue.add(.other)
+                    queue.add(.other,at:arrival)
                     if case .dropped = sink.yield(IncomingEvent(data:buffer.data,arrival:arrival)) { sink.finish() }
                 }
             }
             return
         }
-        queue.add(CommandQueue.kind(buffer.data))
+        queue.add(CommandQueue.kind(buffer.data),at:arrival)
         if case .dropped = sink.yield(IncomingEvent(data:buffer.data,arrival:arrival)) { sink.finish() }
     }
     func finish() {
@@ -218,7 +218,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var chain = TapChain()
     private var autoContinue = AutoContinue()
     /// Nil unless the person turned on long tasks.
-    @ObservationIgnored private var phrase: Data?
+    @ObservationIgnored private var phrases = [Data]()
     /// The next command is another tap, so its predecessor needn't wait for animations.
     private var tapFollows = false
     @ObservationIgnored private var renderer: SkydiveRenderer?
@@ -562,7 +562,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let id = generation
         feedback = NavigationFeedback()
         chain = TapChain()
-        autoContinue = AutoContinue(); phrase = nil
+        autoContinue = AutoContinue(); phrases = []
         renderer = nil
         diagnostics.start(at:origin,tappedAt:tappedAt)
         usageAccount = account
@@ -645,6 +645,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         for _ in 0..<150 where pc.iceGatheringState != .complete { try await Task.sleep(for:.milliseconds(20)) }
         try Task.checkCancellation()
         let answer = try await account.answer(pc.localDescription?.sdp ?? offer.sdp,width:cursor.width,height:cursor.height,pairedLaunchAvailable:!car && skydive_launch_available(),pasteAvailable:!car && ClipboardPaste.available,gesturesAvailable:!car && MultiTouch.available,car:car)
+        diagnostics.effort(account.effort)
+        autoContinue.patience = account.effort == "medium" ? 6 : 0
         try Task.checkCancellation()
         try await pc.setRemoteDescription(RTCSessionDescription(type:.answer,sdp:answer))
         for _ in 0..<750 where data.readyState != .open { try await Task.sleep(for:.milliseconds(20)) }
@@ -660,12 +662,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         resume(model)
         try Task.checkCancellation()
         if !car, UserDefaults.standard.bool(forKey:KeepGoing.key) {
-            let id = generation, text = String(localized:"Continue. Keep going with the task.")
+            let id = generation
             Task { [weak self] in
-                let made = await ContinueVoice().phrase(text,language:ReplyReader.language(of:text))
-                guard let self, self.generation == id, self.active else { return }
-                self.phrase = made
-                if made == nil { self.diagnostics.continued(failed:true) }
+                for text in KeepGoing.phrases {
+                    let made = await ContinueVoice().phrase(text,language:ReplyReader.language(of:text))
+                    guard let self, self.generation == id, self.active else { return }
+                    if let made { self.phrases.append(made) } else { self.diagnostics.continued(failed:true) }
+                }
             }
         }
         let (signals,signal) = AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
@@ -911,17 +914,17 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     /// The assistant ends a long task with [done], for example when the user says stop.
     private func assistantStopped() {
-        autoContinue.spoke()
-        guard phrase != nil else { return }
+        autoContinue.ended()
+        guard !phrases.isEmpty else { return }
         diagnostics.assistantStopped()
         display(SessionNote(.progress,String(localized:"Stopped. No more reminders.")))
     }
 
     private func askToContinue() {
-        guard let phrase else { return }
+        guard !phrases.isEmpty else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard autoContinue.due(at:now,clear:streaming && !car && !checking && !touching && leftApp && issue == nil && feedback.pending == nil) else { return }
-        guard capture?.addPhrase(phrase) == true else { diagnostics.continued(failed:true); return }
+        guard capture?.addPhrase(phrases[autoContinue.attempt%phrases.count]) == true else { diagnostics.continued(failed:true); return }
         diagnostics.continued()
         display(autoContinue.ignored
             ? SessionNote(.help,String(localized:"No response. Tell it to continue."))
@@ -1029,6 +1032,17 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 results.append(result)
                 continue
             }
+            if !car, GlideCursor.requestsOngoing(body) {
+                let allowed = streaming
+                if allowed { autoContinue.began(at:ProcessInfo.processInfo.systemUptime) }
+                diagnostics.record(.ongoing,allowed ? .processed : .paused,since:began,arrival:arrival)
+                var result: [String:Any] = ["command_id":id,"status":allowed ? "succeeded" : "failed",
+                    "timestamp":Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)]
+                if !allowed { result["code"] = "execution_failed" }
+                receipts[id] = result
+                results.append(result)
+                continue
+            }
             if kind == "computer.confirm" {
                 diagnostics.record(actionKind,.ended,since:began)
                 failure = .confirmation
@@ -1094,9 +1108,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                 } else if kind == "computer.wait" || kind == "computer.sleep" {
                     let seconds = (body["duration"] ?? body["seconds"]) as? Double ?? ((body["ms"] as? Double ?? 250) / 1000)
-                    try await Task.sleep(for:.seconds(min(2,max(0,seconds))))
+                    let start = ProcessInfo.processInfo.systemUptime, end = start+min(2,max(0,seconds))
+                    while !queue.overtakes(waitBegan:start) {
+                        let left = end-ProcessInfo.processInfo.systemUptime
+                        guard left > 0 else { break }
+                        try await Task.sleep(for:.seconds(min(0.05,left)))
+                    }
+                    autoContinue.worked(at:ProcessInfo.processInfo.systemUptime)
                 } else if kind == "computer.inspect" {
                     // Frames are sent continuously by the capture task.
+                    autoContinue.worked(at:ProcessInfo.processInfo.systemUptime)
                 } else if let events = try cursor.contact(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, touchAllowed, let device, model.inputReady,

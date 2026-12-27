@@ -335,7 +335,7 @@ playing.listened(at:60)
 for t in [60.4,62.4,62.5,62.6,63.6,63.7] { playing.acted(at:t) }
 precondition(!playing.due(at:71,clear:true) && playing.due(at:71.8,clear:true))
 playing.listened(at:73); playing.listened(at:74) // Its own reminder, reported twice.
-precondition(playing.due(at:84,clear:true))
+precondition(playing.due(at:77,clear:true))
 // After a stop or an answer, a few inputs change nothing, but real work counts again.
 var restarted = worked(minute)
 restarted.spoke()
@@ -350,9 +350,9 @@ going.listened(at:28.5)
 precondition(!going.due(at:100,clear:true)) // A short task.
 going = worked((0..<30).map(Double.init))
 precondition(!going.due(at:36,clear:true) && !going.due(at:37,clear:false) && going.due(at:37,clear:true))
-precondition(!going.due(at:48,clear:true) && going.due(at:49,clear:true) && going.due(at:61,clear:true) && !going.ignored)
-precondition(!going.due(at:90,clear:true) && going.due(at:91,clear:true) && going.ignored)
-precondition(!going.due(at:150,clear:true) && going.due(at:151,clear:true) && !going.due(at:5000,clear:true))
+precondition(going.attempt == 0 && !going.due(at:41,clear:true) && going.due(at:42,clear:true) && going.attempt == 1)
+precondition(going.due(at:48,clear:true) && !going.ignored && !going.due(at:59,clear:true) && going.due(at:60,clear:true) && going.ignored)
+precondition(going.due(at:90,clear:true) && !going.due(at:149,clear:true) && going.due(at:150,clear:true) && !going.due(at:5000,clear:true))
 for i in 0..<10 { going.acted(at:6000+Double(i)) }
 going.heard(at:6015)
 precondition(!going.ignored && !going.due(at:6022,clear:true) && going.due(at:6023,clear:true)) // Progress labels count as life.
@@ -360,6 +360,31 @@ going.spoke()
 precondition(!going.due(at:9000,clear:true)) // Perhaps a question.
 going.acted(at:9001)
 precondition(!going.due(at:9100,clear:true))
+// A card game: declared at once, few inputs, waits between turns, game sounds taken for speech.
+var cards = AutoContinue()
+cards.began(at:0)
+for i in 1...6 { cards.worked(at:Double(i)*3) }
+precondition(!cards.due(at:25,clear:true) && cards.due(at:26,clear:true) && cards.due(at:31,clear:true))
+cards.acted(at:33)
+precondition(!cards.due(at:40,clear:true) && cards.due(at:41,clear:true)) // One move restarts the count.
+cards.acted(at:43); cards.listened(at:60)
+precondition(!cards.due(at:79,clear:true) && cards.due(at:80,clear:true))
+cards.acted(at:82); cards.spoke() // A question waits for as long as it takes, then play goes on.
+precondition(!cards.due(at:500,clear:true))
+cards.acted(at:501)
+precondition(cards.due(at:509,clear:true))
+cards.acted(at:511); cards.listened(at:512); cards.ended() // The person said stop.
+cards.acted(at:512.5); cards.worked(at:514)
+precondition(!cards.due(at:600,clear:true) && !cards.due(at:5000,clear:true))
+var thinker = AutoContinue()
+thinker.patience = 6
+thinker.began(at:0)
+precondition(!thinker.due(at:13,clear:true) && thinker.due(at:14,clear:true))
+let ongoing: [String:Any] = ["type":"computer.text","text":"[[skydive:ongoing]]"]
+precondition(GlideCursor.requestsOngoing(ongoing) && !GlideCursor.permitsCarCommand(ongoing))
+for other in [["type":"computer.text","text":"[[skydive:ongoing]] now"],["type":"computer.ink","text":"[[skydive:ongoing]]"],["type":"computer.text","text":"ongoing"]] {
+    precondition(!GlideCursor.requestsOngoing(other))
+}
 // After a refusal, the rest of the run is refused too, however late it arrives.
 var cut = NavigationFeedback()
 cut.began(at:Date(),tap:true); cut.published(at:10)
@@ -392,6 +417,13 @@ queue.add(.silent); queue.add(.taps); queue.add(.halt)
 precondition(queue.tapIsNext && queue.halted)
 queue.took(); queue.took()
 precondition(!queue.tapIsNext && queue.halted)
+// A decision made during a wait ends it. One sent along with the wait doesn't.
+let pausing = CommandQueue()
+precondition(!pausing.overtakes(waitBegan:100))
+pausing.add(.taps,at:99.9); pausing.add(.other,at:100.4); pausing.add(.silent,at:101)
+precondition(!pausing.overtakes(waitBegan:100))
+pausing.add(.taps,at:100.6)
+precondition(pausing.overtakes(waitBegan:100) && !pausing.overtakes(waitBegan:100.3))
 queue.took(); queue.took(); precondition(!queue.halted)
 // Recorded frames: a settled view goes at once, anything else after 0.4 s.
 feedback.instant = true

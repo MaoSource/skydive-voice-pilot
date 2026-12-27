@@ -180,6 +180,9 @@ struct SessionVault {
         return snapshot
     }
 
+    /// What the latest session asked for: low, medium, or refused when only low was accepted.
+    private(set) var effort = "low"
+
     func answer(_ sdp: String, width: Int, height: Int, pairedLaunchAvailable: Bool, pasteAvailable: Bool = false, gesturesAvailable: Bool = false, approval: ActionApproval = .current, car: Bool = false) async throws -> String {
         if let current = session, let expiry = current.expires, expiry.timeIntervalSinceNow < 90 {
             try await renew(current)
@@ -193,7 +196,8 @@ struct SessionVault {
         request.setValue("Glide/0.30.0 (iOS) SkydiveEvents/1",forHTTPHeaderField:"User-Agent")
         request.setValue("glide",forHTTPHeaderField:"originator")
         // Freefall's macOS command vocabulary maps mouse motion to touch coordinates.
-        let computer: [String:Any] = ["platform":"macos","reasoning_effort":"low","command_extensions":["hangup"],
+        effort = !car && UserDefaults.standard.bool(forKey:ThinkLonger.key) ? "medium" : "low"
+        var computer: [String:Any] = ["platform":"macos","reasoning_effort":effort,"command_extensions":["hangup"],
             "drawing":["supported":["ink","annotations.clear"]],"previews":["label_text"],
             "timing":["sleep_mode":"relative","client_monotonic":true,"client_action_freshness":true]]
         let search = "Check the first Spotlight screen for the requested installed app in Suggestions BEFORE typing. If its name and icon clearly match, use that icon directly. Only type the name when the target is missing or ambiguous. Verify the result. For placement, drag the icon instead of launching it."
@@ -232,8 +236,9 @@ struct SessionVault {
         When several taps are needed on buttons that stay in place, such as the digits and signs on a calculator or a phone keypad, send all of those clicks at once without waiting for a new image between them. This client checks the screen before each one. If a result is failed, that tap and all later ones were not pressed: look at the new image and continue from there. Never do this for passwords, codes, or anything that sends, calls, pays, deletes, submits or confirms. Tap those on their own after checking a new image.
         """ : ""
         let going = UserDefaults.standard.bool(forKey:KeepGoing.key) ? """
-        The user turned on automatic reminders. If you go quiet during an ongoing request, this client says “\(String(localized:"Continue. Keep going with the task."))” in a synthetic voice on the user's behalf. It is directed at you. Treat it exactly like the user saying continue: look at the current image and send the next action right away, without a reply. It never answers a question or approves anything, such as a purchase, a message or a deletion. Only ignore it if the user ended the request, the request is finished, or you are waiting for the user's answer.
-        When the user tells you to stop, or everything they asked for is finished, stop acting and send one computer.ink text1 reply: [done] Stopped. This is the one exception to the rule against sending [done]. Never send it for a pause between moves, or when a level or round ends and you are to keep playing.
+        The user turned on automatic reminders. If you go quiet during an ongoing request, this client says one of these in a synthetic voice: \(KeepGoing.phrases.map { "“\($0)”" }.joined(separator:" ")) It says them on the user's behalf, and they are directed at you. Treat each one exactly like the user saying continue: look at the current image and send the next action right away, without a reply. They never answer a question or approve anything, such as a purchase, a message or a deletion. Only ignore them if the user ended the request, the request is finished, or you are waiting for the user's answer.
+        When an ongoing request starts or resumes, first send a single computer.text command with exactly [[skydive:ongoing]], then act. This client intercepts it on any screen, types nothing and turns the reminders on. Never send it for short requests. If a reminder comes while it is not your turn, go back to waiting and looking.
+        When the user tells you to stop, or everything they asked for is finished, stop acting and send one computer.ink text1 reply: [done] Stopped. This is the one exception to the rule against sending [done]. Never send it for a pause between moves, after a turn or a played hand, or when a level or round ends and you are to keep playing.
         """ : ""
         let submit = """
         To send a typed message or submit a search, use this order: type the text, wait for a new image, check the recipient and text, then send a single computer.text command with exactly [[skydive:send]]. Do not tap anything between typing and sending. This client presses the Return key locally, which sends in QQ, WeChat, Messages and most other chat apps. Always use it before trying a Send button. The approval rules below apply to it.
@@ -273,7 +278,7 @@ struct SessionVault {
         An app change, silence or task completion means wait for the next instruction, never hang up.
         Stop actions on sensitive screens or if unsure. Only use hangup if explicitly asked to end the session.
         """
-        let session: [String:Any] = ["type":"skydive","computer":computer,"context":car ? carPlay : """
+        var session: [String:Any] = ["type":"skydive","computer":computer,"context":car ? carPlay : """
         You control an iPhone. Its image is \(width)x\(height) pixels in portrait. Wait for the user's spoken instruction.
         Some apps, games and full-screen videos turn the screen to landscape. The image then becomes \(height)x\(width) pixels, and turns back when the app does. Always use pixel coordinates of the latest image in its own shape, never converted from the other one. When the shape changes, look at the new image before acting.
         You start inside Skydive on its listening screen. Do nothing until the user speaks. Never tap Skydive controls.
@@ -284,6 +289,9 @@ struct SessionVault {
         Carry out the complete spoken request, including follow-up steps after opening an app.
         Some requests are ongoing, such as playing a game, solving a puzzle or working through a whole list. Then keep going by yourself until the goal is reached, the game is over, the user stops you or something blocks you. After every action look at the new image and send the next action right away. Do not pause between moves, and never wait for the user to say continue: during an ongoing request, silence means keep going.
         A finished or lost level or round is not the end of the request: start the next one yourself, unless the user asked for only one level or round. If an action changes nothing, try a different one. If several different actions change nothing, say so with [help]. Stop and ask before ads, purchases or anything that needs approval. If the user talks to you meanwhile, follow that, then carry on with the ongoing request unless they ended or replaced it.
+        When you take turns with others, such as in a card or board game, making your move does not finish the request. While it is not your turn, do not stop and do not tap: wait 2 seconds, look at the new image, and repeat until your own controls appear or the match is over. Then move at once, before the time runs out. The user will not tell you when it is your turn.
+        Selecting a card moves it and can shift others, so tap one card at a time and check the new image before the next one. Check the selection, then play it. Choose the cards yourself. The game's own hint button, such as 提示, only finds cards that are allowed, not good ones: use it only when time is short or the cards overlap too much to hit.
+        Think before each move: read all your cards and the cards just played, and remember the high cards that are gone. In 斗地主, know who the landlord is. As a farmer, never beat your partner without a reason, and help them go out. Plan how to get rid of all your cards in few turns, lead low cards and long combinations early, keep straights, pairs and triples together, and pass rather than break them up. Save bombs, 2s and jokers for when they win control or stop someone who has few cards left.
         Coordinates are absolute image pixels from the top left. A left click taps. Drag to swipe. \(typing)
         \(submit)
         \(gestures)
@@ -330,14 +338,25 @@ struct SessionVault {
         Once a request is complete, or while none is ongoing, wait for the next instruction. Never hang up because of an app change, silence or a finished task.
         Stop actions on sensitive screens or if unsure. Only use hangup if explicitly asked to end the session.
         """]
-        let body: [String:Any] = ["session":session,"transport":["type":"webrtc","dcid":0,"sdp":sdp]]
-        request.httpBody = try JSONSerialization.data(withJSONObject:body)
+        func body() throws -> Data {
+            session["computer"] = computer
+            return try JSONSerialization.data(withJSONObject:["session":session,"transport":["type":"webrtc","dcid":0,"sdp":sdp]] as [String:Any])
+        }
+        request.httpBody = try body()
         var (data,response) = try await http.data(for:request)
         try Task.checkCancellation()
         if (response as? HTTPURLResponse)?.statusCode == 401 {
             try await renew(current)
             guard let renewed = self.session else { throw GlideError("Sign in again.") }
             request.setValue("Bearer " + renewed.access,forHTTPHeaderField:"Authorization")
+            (data,response) = try await http.data(for:request)
+            try Task.checkCancellation()
+        }
+        // The service may not take a higher effort. Start the session without it.
+        if effort != "low", [400,422].contains((response as? HTTPURLResponse)?.statusCode) {
+            effort = "refused"
+            computer["reasoning_effort"] = "low"
+            request.httpBody = try body()
             (data,response) = try await http.data(for:request)
             try Task.checkCancellation()
         }
@@ -351,7 +370,19 @@ struct SessionVault {
     }
 }
 
-enum KeepGoing { static let key = "skydive.keepGoing" }
+/// A higher reasoning effort for games and other decisions. Every step takes longer.
+enum ThinkLonger { static let key = "skydive.thinkLonger" }
+
+enum KeepGoing {
+    static let key = "skydive.keepGoing"
+    /// Said in turn, because an ignored phrase is often ignored again. Never add a
+    /// condition such as “unless I said stop”: the assistant then ignores all of them.
+    static var phrases: [String] {
+        [String(localized:"Continue. Keep going with the task."),
+         String(localized:"Look at the screen and make the next move."),
+         String(localized:"Don’t stop. Keep going.")]
+    }
+}
 enum SmoothScreen { static let key = "skydive.smoothScreen" }
 
 /// How much the assistant may do on the iPhone or CarPlay without asking first. These are
