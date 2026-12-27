@@ -599,7 +599,12 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 // Only from the iPhone's own screen, where iOS can ask.
                 if prompts && UserDefaults.standard.bool(forKey:ScreenRecording.key) { recordScreen() }
                 try await connect(model,account)
-            } catch { if generation == id { stop(error.localizedDescription, failure) } }
+            } catch {
+                if generation == id {
+                    StartLog.shared.failed(error)
+                    stop(error.localizedDescription, failure)
+                }
+            }
         }
     }
 
@@ -609,16 +614,15 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         ScreenRecording.shared.ask(for:frameModel,cursor:cursor)
     }
 
-    private func connect(_ model: ProbeModel, _ account: GlideAccount) async throws {
-        try PhoneMic.activateShared(car:car)
-        let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
-        _ = Self.ssl
-        let io = SkydiveAudio()
-        capture = io
-        let factory = RTCPeerConnectionFactory(encoderFactory:RTCDefaultVideoEncoderFactory(),
-            decoderFactory:RTCDefaultVideoDecoderFactory(),audioDevice:io)
-        callFactory = factory
+    private struct Link {
+        let screen: RTCRtpTransceiver
+        let source: RTCVideoSource, capturer: RTCVideoCapturer
+        let data: RTCDataChannel, listener: Events
+    }
+
+    /// One attempt to reach the service. Nil if nothing got through in time.
+    private func link(_ factory: RTCPeerConnectionFactory, _ config: RTCConfiguration, _ model: ProbeModel,
+                      _ account: GlideAccount, seconds: Int) async throws -> Link? {
         let constraints = RTCMediaConstraints(mandatoryConstraints:nil,optionalConstraints:nil)
         guard let pc = factory.peerConnection(with:config,constraints:constraints,delegate:nil) else {
             throw GlideError("WebRTC could not start.")
@@ -649,9 +653,56 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         autoContinue.patience = account.effort == "medium" ? 6 : 0
         try Task.checkCancellation()
         try await pc.setRemoteDescription(RTCSessionDescription(type:.answer,sdp:answer))
-        for _ in 0..<750 where data.readyState != .open { try await Task.sleep(for:.milliseconds(20)) }
+        for _ in 0..<(seconds*50) where data.readyState != .open { try await Task.sleep(for:.milliseconds(20)) }
         try Task.checkCancellation()
-        guard data.readyState == .open else { throw GlideError("Could not open Skydive’s command channel.") }
+        StartLog.shared.media(Self.paths(await pc.statistics()))
+        try Task.checkCancellation()
+        guard data.readyState == .open else { return nil }
+        return Link(screen:screen,source:source,capturer:capturer,data:data,listener:listener)
+    }
+
+    /// Kinds of network and counts only, never addresses.
+    private static func paths(_ report: RTCStatisticsReport) -> [String] {
+        report.statistics.values.compactMap { pair in
+            guard pair.type == "candidate-pair" else { return nil }
+            let local = (pair.values["localCandidateId"] as? String).flatMap { report.statistics[$0]?.values }
+            let remote = (pair.values["remoteCandidateId"] as? String).flatMap { report.statistics[$0]?.values }
+            func text(_ value: Any?) -> String { value.map { "\($0)" } ?? "?" }
+            return [text(local?["networkType"]),text(local?["protocol"]),text(remote?["protocol"]),text(pair.values["state"]),
+                    "sent "+text(pair.values["requestsSent"]),"answered "+text(pair.values["responsesReceived"])].joined(separator:" ")
+        }.sorted()
+    }
+
+    private func connect(_ model: ProbeModel, _ account: GlideAccount) async throws {
+        try PhoneMic.activateShared(car:car)
+        let config = RTCConfiguration()
+        config.sdpSemantics = .unifiedPlan
+        _ = Self.ssl
+        let io = SkydiveAudio()
+        capture = io
+        let factory = RTCPeerConnectionFactory(encoderFactory:RTCDefaultVideoEncoderFactory(),
+            decoderFactory:RTCDefaultVideoDecoderFactory(),audioDevice:io)
+        callFactory = factory
+        // WebRTC also tries cellular directly, around the VPN. Where only the VPN gets
+        // through, that path answers at first and then goes silent.
+        // It usually opens in a few seconds. On a weak network the direct path sometimes
+        // gets through when the VPN doesn't, so the second attempt allows both.
+        let vpnOnly = StartNetwork.shared.vpnOverCellular
+        var opened: Link?
+        for (vpn,seconds) in [(vpnOnly,8),(false,15)] where opened == nil {
+            // Addresses from before a network change stay dead, so use new ones.
+            channel?.delegate = nil; channel?.close(); channel = nil
+            events?.finish(); events = nil
+            peer?.close(); peer = nil
+            let options = RTCPeerConnectionFactoryOptions()
+            options.ignoreCellularNetworkAdapter = vpn
+            options.ignoreWiFiNetworkAdapter = vpn
+            factory.setOptions(options)
+            opened = try await link(factory,config,model,account,seconds:seconds)
+        }
+        guard let opened else { throw GlideError("Couldn’t reach OpenAI. The network may be weak. Try again.") }
+        let screen = opened.screen, source = opened.source, capturer = opened.capturer
+        let data = opened.data, listener = opened.listener
         let parameters = screen.sender.parameters
         parameters.degradationPreference = NSNumber(value:RTCDegradationPreference.maintainResolution.rawValue)
         screen.sender.parameters = parameters

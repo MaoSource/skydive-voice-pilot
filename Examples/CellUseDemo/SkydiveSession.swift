@@ -12,11 +12,21 @@ import SwiftUI
     /// The iPhone screen shows phone setup when this is set.
     var needsSetup = false
     private(set) var starting = false
+    /// What the current start waits for, if the user can help.
+    private(set) var wait: StartNetwork.Wait?
+    /// The phone is connected and shows the chosen screen, so cellular data may come back.
+    private(set) var linked = false
+    /// iOS refused the phone connection because of cellular data.
+    @ObservationIgnored private(set) var blocked = false
+    @ObservationIgnored private let network = StartNetwork.shared
     @ObservationIgnored private var startTask: Task<Void,Never>?
     @ObservationIgnored private var startingCar = false
     @ObservationIgnored private var phonePhase = ScenePhase.background
-    @ObservationIgnored private var carInFront = false
+    @ObservationIgnored private(set) var carInFront = false
     @ObservationIgnored private var applied: ScenePhase?
+
+    /// Off unless the user turns it on: starting shares the car's screen and microphone.
+    static let startOnOpenKey = "skydive.startOnCarOpen"
 
     // MARK: Which screen is in front
 
@@ -32,8 +42,11 @@ import SwiftUI
     }
 
     func carChanged(inFront: Bool) {
+        let opened = inFront && !carInFront
         carInFront = inFront
         applyPhase()
+        if inFront { SkydiveLaunch.shared.startOnCarScreen() }
+        if opened, UserDefaults.standard.bool(forKey:Self.startOnOpenKey) { startFromCar() }
     }
 
     private func applyPhase() {
@@ -76,19 +89,49 @@ import SwiftUI
         ReplyReader.shared.stop()
         problem = ""
         starting = true
+        linked = false
+        blocked = false
+        wait = nil
         startingCar = car
         applyPhase()
         let tap = ProcessInfo.processInfo.systemUptime
+        StartLog.shared.begin(self,car:car)
         startTask = Task {
-            defer { starting = false; startingCar = false; startTask = nil }
+            defer { starting = false; startingCar = false; blocked = false; wait = nil; startTask = nil }
             do {
                 guard !Task.isCancelled else { return }
-                let meter = Task { await account.usage() }
+                var meter = Task { await account.usage() }
+                // Checked alongside, so a normal start doesn't take longer.
+                var online = Task { await StartNetwork.online() }
+                let cellular = network.onCellular
                 do {
-                    try await model.restorePhone()
-                    if car { try await model.openCarPlay() }
+                    defer { online.cancel() }
+                    let retried = try await linkPhone()
+                    // Before cellular data comes back: switching screens fails after it.
+                    if car {
+                        StartLog.shared.openingCarPlay()
+                        try await model.openCarPlay()
+                    }
+                    linked = true
+                    if retried || network.onCellular != cellular {
+                        // That answer came from another network.
+                        online.cancel()
+                        online = Task { await StartNetwork.online() }
+                    }
+                    if await !isOnline(online) {
+                        try await waitForInternet()
+                        meter.cancel()
+                        meter = Task { await account.usage() }
+                    }
                 }
-                catch { meter.cancel(); throw error }
+                catch {
+                    meter.cancel()
+                    if linked {
+                        skydive_carplay_select(false)
+                        if model.hasSession && !model.closing { await model.stop() }
+                    }
+                    throw error
+                }
                 guard !Task.isCancelled, applied == .active, !model.backgrounded, account.signedIn else {
                     meter.cancel()
                     skydive_carplay_select(false)
@@ -99,13 +142,98 @@ import SwiftUI
                 live.start(model,account,meter:meter,tappedAt:tap,car:car,prompts:phonePhase == .active)
                 if !live.active { skydive_carplay_select(false) }
             } catch {
-                guard !Task.isCancelled else { return }
+                StartLog.shared.failed(error,device:model.lastFailure)
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
                 explain(error)
             }
         }
     }
 
     func cancelStart() { startTask?.cancel() }
+
+    private var canRunShortcut: Bool {
+        phonePhase == .active && CellularShortcut.ready && !CellularShortcut.running && CellularShortcut.waiting == 0
+    }
+
+    /// A running shortcut or automation makes the change itself.
+    private func ask(_ change: StartNetwork.Wait) { wait = CellularShortcut.running || (blocked && CellularShortcut.waiting > 0) ? nil : change }
+
+    /// Connect to the phone. While iOS refuses because of cellular data, say so and
+    /// keep trying: turning it off is enough to go on. True if it took more than one try.
+    private func linkPhone() async throws -> Bool {
+        let deadline = ContinuousClock.now.advanced(by:.seconds(60))
+        var others = 0, retried = false, again = false
+        while true {
+            do {
+                try await model.restorePhone()
+                wait = nil
+                blocked = false
+                return retried
+            } catch GlideReconnectError.unavailable where retried && !again {
+                // A connection made just as the network changed can stay silent.
+                again = true
+                StartLog.shared.failed(GlideReconnectError.unavailable,device:model.lastFailure)
+                try await Task.sleep(for:.milliseconds(300))
+            } catch GlideReconnectError.refused {
+                retried = true
+                let cellular = network.onCellular
+                blocked = cellular
+                if cellular && canRunShortcut {
+                    let opened = await CellularShortcut.run(car:startingCar)
+                    try Task.checkCancellation()
+                    // Shortcuts takes the iPhone's screen, which ends a start from
+                    // there. The shortcut begins it again.
+                    if opened && !(carInFront && startingCar) { throw CancellationError() }
+                }
+                wait = nil
+                if cellular { ask(CellularShortcut.ready && phonePhase != .active ? .openPhone : .cellularOff) }
+                // The VPN needs a moment to move to the other network.
+                if !cellular { others += 1 }
+                guard ContinuousClock.now < deadline, others < 8 else { throw GlideReconnectError.refused }
+                for _ in 0..<10 {
+                    try await Task.sleep(for:.milliseconds(200))
+                    if cellular && (!network.onCellular || canRunShortcut) { break }
+                }
+            }
+        }
+    }
+
+    /// The first check may still be running. Ask for help only if it takes long.
+    private func isOnline(_ check: Task<Bool,Never>) async -> Bool {
+        let hint = Task {
+            try await Task.sleep(for:.milliseconds(1500))
+            ask(network.missing)
+        }
+        defer { hint.cancel() }
+        let online = await check.value
+        if online { wait = nil }
+        return online
+    }
+
+    /// The phone stays connected during this wait.
+    private func waitForInternet() async throws {
+        let deadline = ContinuousClock.now.advanced(by:.seconds(60))
+        while await !StartNetwork.online() {
+            try Task.checkCancellation()
+            guard model.hasSession else { throw GlideReconnectError.unavailable }
+            guard ContinuousClock.now < deadline else { throw GlideReconnectError.offline }
+            ask(network.missing)
+            try await Task.sleep(for:.milliseconds(500))
+        }
+        try Task.checkCancellation()
+        wait = nil
+    }
+
+    /// For the shortcut: until the phone is connected, the start ends or time is up.
+    func waitForLink() async {
+        let begin = ContinuousClock.now
+        while ContinuousClock.now < begin.advanced(by:.seconds(25)) {
+            if live.active || (starting && linked) { return }
+            // Opening the app takes a moment before the start begins.
+            if !starting && ContinuousClock.now > begin.advanced(by:.seconds(4)) { return }
+            do { try await Task.sleep(for:.milliseconds(100)) } catch { return }
+        }
+    }
 
     func stop() {
         cancelStart()
@@ -123,6 +251,13 @@ import SwiftUI
         case .network: problem = String(localized:"Check Wi-Fi and Skydive’s Local Network permission, then try again.")
         case .portrait: problem = String(localized:"Hold your iPhone upright and tap Start again.")
         case .carPlay: problem = String(localized:"CarPlay isn’t connected. Connect it and try again, or choose iPhone.")
+        case .refused:
+            problem = network.onCellular
+                ? String(localized:"iOS blocks phone control while the VPN uses cellular. Turn off cellular data, start again, then turn it on once connected.")
+                : network.fullVPN
+                ? String(localized:"Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry.")
+                : String(localized:"Your VPN app is off. Turn it on, then tap Start again.")
+        case .offline: problem = String(localized:"Check your network and start another session.")
         case .busy: problem = String(localized:"Phone control is busy. Try again in a moment.")
         default:
             switch model.lastFailure {
@@ -138,7 +273,7 @@ import SwiftUI
     // MARK: CarPlay screen
 
     var carScreen: CarPlayScreen {
-        CarPlayScreen(.init(starting:starting,active:live.active,connected:live.connected,paused:live.paused,
+        CarPlayScreen(.init(starting:starting,wait:wait?.title ?? "",active:live.active,connected:live.connected,paused:live.paused,
                             audioReady:live.audioReady,issue:live.issue,note:live.note?.kind,
                             problem:problem.isEmpty ? live.message : problem))
     }

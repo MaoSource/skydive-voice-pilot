@@ -10,7 +10,16 @@ import Observation
     private(set) var pending: Date?
     private var car = false
 
-    func request(car: Bool = false) { self.car = car; pending = Date() }
+    func request(car: Bool = false) {
+        self.car = car; pending = Date()
+        startOnCarScreen()
+    }
+    /// With CarPlay connected, iOS may open Skydive there instead of on the iPhone.
+    func startOnCarScreen() {
+        let session = SkydiveSession.shared
+        guard car, pending != nil, session.carInFront, consume() != nil else { return }
+        session.startFromCar()
+    }
     func consume() -> Target? {
         guard let pending else { return nil }
         self.pending = nil

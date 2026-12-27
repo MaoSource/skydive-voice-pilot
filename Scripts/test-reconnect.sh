@@ -55,10 +55,12 @@ func skydive_carplay_status() -> Int32 { carStatus }
     var devices = [DeviceSummary(id:.init(rawValue:"one"))]
     var opened:String?
     var fail = false
+    var refusals = 0, refusing = false
+    func lastRefusal() async -> Int { refusals }
     var stops = 0
     func stop() async { stops += 1; discoveryActive = false; hasSession = false; latestFrame = nil }
     func prepare() async { initialized = true }
-    func startDiscovery() { discoveryActive = true }
+    func startDiscovery() { discoveryActive = true; if refusing { refusals += 1 } }
     func connect(to device:DeviceSummary) {
         opened = device.id.rawValue
         if !fail { hasSession = true; latestFrame = Frame() }
@@ -99,6 +101,22 @@ func skydive_carplay_status() -> Int32 { carStatus }
         do { try await model.restorePhone(); fatalError() } catch GlideReconnectError.unavailable {}
         model.devices = []
         do { try await model.restorePhone(); fatalError() } catch GlideReconnectError.pairing {}
+        // A refusal ends the attempt at once, an earlier one doesn't, and a retry works.
+        let refused = ProbeModel()
+        refused.refusing = true
+        refused.devices[0].reachability = .unavailable
+        let asked = ContinuousClock.now
+        for _ in 0..<2 {
+            do { try await refused.restorePhone(); fatalError() } catch GlideReconnectError.refused {}
+        }
+        precondition(ContinuousClock.now - asked < .seconds(3) && refused.opened == nil)
+        refused.refusing = false
+        Task { @MainActor in
+            try await Task.sleep(for:.milliseconds(500))
+            refused.devices[0].reachability = .reachable
+        }
+        try await refused.restorePhone()
+        precondition(refused.readyToStream)
         let idle = ProbeModel()
         idle.initialized = true
         idle.discoveryActive = false

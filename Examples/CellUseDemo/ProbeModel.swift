@@ -392,6 +392,14 @@ final class ProbeModel {
         }
     }
 
+    /// Number of the route event in which iOS refused the connection, or 0 if the
+    /// latest attempt didn't end that way.
+    func lastRefusal() async -> Int {
+        guard let event = await routeDiagnostics?.snapshot().events.last,
+              event.operation == "verify", event.code == "remote_pairing_connect_failed" else { return 0 }
+        return event.sequence
+    }
+
     func startPairing() {
         guard canStart, let client else { return }
         startDiscovery()

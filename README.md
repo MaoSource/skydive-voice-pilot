@@ -164,6 +164,8 @@ Skydive can also be a CarPlay app of its own, with an icon on the CarPlay Home S
 
 Apple must grant your developer account the CarPlay **Voice Based Conversation** entitlement for this. After approval, enable it for your App ID and set `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements` in `Config/Local.xcconfig`. Without it, everything else still works. To start on a locked iPhone, your ChatGPT sign-in stays readable to Skydive in this iPhone’s Keychain after the first unlock. It isn’t backed up or synced to other devices.
 
+iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. Skydive then asks you to turn cellular data off for a moment and on again once connected. **Settings → Start over cellular** shows how to make a shortcut named **Connect iPhone** that does this. After it has run once, Skydive runs it when you tap Start; when starting from Skydive on CarPlay, also open Skydive on the unlocked iPhone. An automation for when Skydive opens can do the same in the background, without opening Shortcuts; the same page lists its actions.
+
 Use CarPlay control only when parked, or as a passenger.
 
 ### Reading feedback and reviewing a run

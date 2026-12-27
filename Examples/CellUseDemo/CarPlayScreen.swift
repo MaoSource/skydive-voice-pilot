@@ -9,6 +9,8 @@ struct CarPlayScreen: Equatable {
     /// Values copied from the session, so the rules can be tested alone.
     struct Status: Equatable {
         var starting = false
+        /// What the user has to do before a start can go on.
+        var wait = ""
         var active = false
         var connected = false
         var paused = false
@@ -26,7 +28,9 @@ struct CarPlayScreen: Equatable {
     let actions: [Action]
 
     init(_ status: Status) {
-        if status.starting || (status.active && !status.connected) {
+        if status.starting && !status.wait.isEmpty {
+            stage = .attention; detail = status.wait; actions = [.stop]
+        } else if status.starting || (status.active && !status.connected) {
             stage = .connecting; actions = [.stop]
         } else if !status.active {
             stage = status.problem.isEmpty ? .ready : .attention

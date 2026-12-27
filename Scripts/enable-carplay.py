@@ -72,19 +72,25 @@ text = edit(protocol, [
 """, """    let mut car = carplay::Screen::default();
     let result = 'probe: loop {
         let on_car = carplay::selected();
-        if on_car && car.needs_surface() {
+        if let Some(display) = car.display().filter(|_| on_car && car.needs_surface()).map(str::to_owned) {
             let surface = tokio::time::timeout(Duration::from_secs(2),
-                universal_hid.create_touchscreen(carplay::next_surface(), carplay::DISPLAY)).await;
+                universal_hid.create_touchscreen(carplay::next_surface(), &display)).await;
             // Typing is optional. Touch keeps working if iOS refuses the keyboard.
             let keyboard = tokio::time::timeout(Duration::from_secs(2),
-                universal_hid.create_display_keyboard(carplay::next_keyboard(), carplay::DISPLAY)).await;
+                universal_hid.create_display_keyboard(carplay::next_keyboard(), &display)).await;
             car.registered(surface.ok().and_then(Result::ok), keyboard.ok().and_then(Result::ok));
             // iOS needs a moment to match the new surface to its display.
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
         let car_state = &car;
         let capture = async {
-            let display = on_car.then_some(carplay::DISPLAY);
+            let display = car_state.display().filter(|_| on_car);
+            // Without a name, iOS would return the phone's own screen.
+            if on_car && display.is_none() {
+                car_state.unlisted();
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                return Ok(());
+            }
             // Reuse the service between frames. Reconnect if iOS closes it.
             let dimensions = match read_probe_frame(&mut screen, emitter, display).await {
                 Ok(frame) => frame,

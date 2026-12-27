@@ -20,6 +20,9 @@ for before, after in [
     ('read_probe_frame(&mut screen, emitter, None).await?', 'read_probe_frame(&mut screen, emitter, None, Some(&mut turn)).await?'),
     ('    let mut car = carplay::Screen::default();\n',
      '    let mut car = carplay::Screen::default();\n    let mut turn = ScreenTurn::new(adapter.clone(), handshake.clone());\n    let mut finger = landscape::Finger::default();\n'),
+    # The list of screens also names the car's.
+    ('        let on_car = carplay::selected();\n',
+     '        let on_car = carplay::selected();\n        if on_car && car.needs_display() { car.found(turn.car_display().await); }\n'),
     # Every image is already the right way up, however the phone is held.
     ('''            if on_car {
                 geometry.orientation = DhOrientation::Portrait as u32;

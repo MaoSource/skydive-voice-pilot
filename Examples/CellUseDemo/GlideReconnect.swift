@@ -5,6 +5,10 @@ import NetworkExtension
 
 enum GlideReconnectError: Error {
     case tunnel, unavailable, choose, pairing, network, portrait, busy, carPlay
+    /// iOS turned the connection down at once, as it does while the VPN uses cellular.
+    case refused
+    /// The phone is connected but the service can't be reached.
+    case offline
 }
 
 @MainActor extension ProbeModel {
@@ -32,6 +36,7 @@ enum GlideReconnectError: Error {
         do { try await localConnection.connect(displayName:"Skydive") }
         catch { try Task.checkCancellation(); throw GlideReconnectError.tunnel }
         try Task.checkCancellation()
+        let refusal = await lastRefusal()
         await prepare()
         try Task.checkCancellation()
         guard initialized else { throw GlideReconnectError.network }
@@ -52,7 +57,7 @@ enum GlideReconnectError: Error {
             throw GlideReconnectError.choose
         }
         do {
-            try await waitForPhone(selected)
+            try await waitForPhone(selected,after:refusal)
         } catch {
             if !closing && (hasSession || connecting) { await stop() }
             throw error
@@ -86,9 +91,9 @@ enum GlideReconnectError: Error {
         }
     }
 
-    func waitForPhone(_ selected: DeviceSummary) async throws {
+    func waitForPhone(_ selected: DeviceSummary, after refusal: Int? = nil) async throws {
         let deadline = ContinuousClock.now.advanced(by:.seconds(25))
-        var requested = false
+        var requested = false, checks = 0
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
             if requested && readyToStream {
@@ -102,6 +107,9 @@ enum GlideReconnectError: Error {
                 requested = true
             }
             if requested && !connecting && !hasSession { break }
+            // A refused phone isn't tried again until discovery restarts.
+            checks += 1
+            if !requested, checks % 5 == 0, let refusal, await lastRefusal() > refusal { throw GlideReconnectError.refused }
             if requested && readyToStream { continue }
             try await Task.sleep(for:.milliseconds(40))
         }

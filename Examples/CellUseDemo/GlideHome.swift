@@ -58,7 +58,7 @@ struct GlideHome: View {
     private let blue = Color(red:0.14,green:0.35,blue:0.88)
     private let accent = Color(light:Color(red:0.14,green:0.35,blue:0.88),dark:Color(red:0.47,green:0.68,blue:1))
     private var title: String {
-        if session.starting { return String(localized:"Getting ready…") }
+        if session.starting { return session.wait == nil ? String(localized:"Getting ready…") : String(localized:"Waiting for you") }
         if live.connected {
             if let issue = live.issue { return issue.title }
             if live.paused { return String(localized:"Paused") }
@@ -79,7 +79,7 @@ struct GlideHome: View {
         return canStart ? String(localized:"Ready to dive?") : String(localized:"Connect this iPhone")
     }
     private var subtitle: String {
-        if session.starting { return String(localized:"Keep your iPhone upright while Skydive connects.") }
+        if session.starting { return session.wait?.title ?? String(localized:"Keep your iPhone upright while Skydive connects.") }
         if let issue = live.issue { return issue.hint }
         if live.active { return live.quietInput || live.paused ? live.message : live.note?.text ?? live.message }
         if account.busy {
@@ -391,6 +391,9 @@ private struct SkydiveSettings: View {
                     } label: {
                         Label("Action Button",systemImage:"button.vertical.left.press")
                     }
+                    NavigationLink { CellularGuide() } label: {
+                        Label("Start over cellular",systemImage:"antenna.radiowaves.left.and.right")
+                    }
                     NavigationLink { MicrophoneCheck() } label: {
                         Label("Test microphone",systemImage:"mic")
                     }
@@ -503,6 +506,46 @@ private struct SkydiveSettings: View {
             } message: { Text("Unlock your iPhone and try again.") }
         }
         .multilineTextAlignment(.leading)
+    }
+}
+
+/// Skydive can't create a shortcut or switch cellular data, so the user sets this up once.
+private struct CellularGuide: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var ready = CellularShortcut.ready
+    @AppStorage(SkydiveSession.startOnOpenKey) private var startOnOpen = false
+    var body: some View {
+        List {
+            Section {
+                Text("iOS blocks phone control while the VPN uses cellular, as it often does in a car. A shortcut can turn cellular data off while Skydive connects, then back on.")
+                if ready { Label("Ready. Skydive runs it when needed.",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
+            }
+            Section {
+                Text("1. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.")
+                Text("2. Add Check if Cellular Must Be Off from Skydive.")
+                Text("3. Add If, and check that the result is true.")
+                Text("4. Inside If, add Set Cellular Data Off, Wait Until iPhone Is Connected, then Set Cellular Data On.")
+            } header: { Text("In the background") }
+            footer: { Text("Runs without opening Shortcuts. Tap Start within 25 seconds of opening Skydive.") }
+            Section {
+                Toggle("Start when opened on CarPlay",isOn:$startOnOpen)
+            } footer: {
+                Text("Opening Skydive on CarPlay then shares the car’s screen and microphone with OpenAI right away.")
+            }
+            Section("Without an automation") {
+                Text("1. Create a shortcut named “\(CellularShortcut.name)”.")
+                Text("2. Add Set Cellular Data and change it to Off.")
+                Text("3. Add Connect iPhone for CarPlay from Skydive.")
+                Text("4. Add Set Cellular Data again and leave it On.")
+                Text("5. Run it once. This starts a CarPlay session.")
+                Button("Open Shortcuts") { UIApplication.shared.open(URL(string:"shortcuts://create-shortcut")!) }
+            }
+            Section {
+                Text("Then tap Start as usual. From Skydive on CarPlay, also open Skydive on your iPhone.")
+            }
+        }
+        .navigationTitle("Start over cellular")
+        .onChange(of:phase) { _,_ in ready = CellularShortcut.ready }
     }
 }
 
@@ -667,7 +710,7 @@ private struct RunDetails: View {
                         Button("Delete history",role:.destructive) { confirmDelete = true }
                             .confirmationDialog("Delete all local session reports?",isPresented:$confirmDelete,titleVisibility:.visible) {
                                 Button("Delete all reports",role:.destructive) {
-                                    do { try diagnostics.delete(); dismiss() } catch { failed = true }
+                                    do { try diagnostics.delete(); try StartLog.shared.delete(); dismiss() } catch { failed = true }
                                 }
                             }
                         if failed { Text("Couldn’t delete the report.") }

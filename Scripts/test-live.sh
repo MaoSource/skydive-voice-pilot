@@ -561,6 +561,9 @@ func car(_ change:(inout CarPlayScreen.Status) -> Void) -> CarPlayScreen {
 }
 precondition(CarPlayScreen(.init()).stage == .ready && CarPlayScreen(.init()).actions == [.start])
 precondition(CarPlayScreen(.init(starting:true,problem:"old")).stage == .connecting)
+precondition(CarPlayScreen(.init(starting:true,wait:"Turn it off")).detail == "Turn it off")
+precondition(CarPlayScreen(.init(starting:true,wait:"Turn it off")).actions == [.stop])
+precondition(CarPlayScreen(.init(wait:"old")).stage == .ready)
 precondition(CarPlayScreen(.init(problem:"No Wi-Fi")).detail == "No Wi-Fi")
 precondition(CarPlayScreen(.init(problem:"No Wi-Fi")).actions == [.start])
 precondition(car { $0.connected = false }.actions == [.stop])

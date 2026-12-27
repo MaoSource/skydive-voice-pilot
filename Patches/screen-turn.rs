@@ -35,16 +35,27 @@ impl ScreenTurn {
         }
     }
 
+    /// The name of the CarPlay screen, or nothing if iOS lists none.
+    async fn car_display(&mut self) -> Option<String> {
+        match tokio::time::timeout(Duration::from_secs(2), self.displays()).await {
+            Ok(Some(info)) => carplay::display_name(&info),
+            _ => { self.client = None; None }
+        }
+    }
+
     async fn read(&mut self) -> Option<String> {
+        main_display_turn(&self.displays().await?).map(str::to_owned)
+    }
+
+    async fn displays(&mut self) -> Option<plist::Value> {
         if self.client.is_none() {
             let port = self.handshake.services.get(Self::SERVICE)?.port;
             let stream = self.adapter.connect_to_service_port(port).await.ok()?;
             self.client = Some(idevice::core_device::CoreDeviceServiceClient::new(stream).await.ok()?);
         }
-        let info = self.client.as_mut()?
+        self.client.as_mut()?
             .invoke_with_plist("com.apple.coredevice.feature.getdisplayinfo", plist::Dictionary::new())
-            .await.ok()?;
-        main_display_turn(&info).map(str::to_owned)
+            .await.ok()
     }
 }
 
