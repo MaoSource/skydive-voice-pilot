@@ -6,6 +6,7 @@
   <strong>iOS 27</strong> &nbsp; · &nbsp; Swift 6 &nbsp; · &nbsp; SwiftUI &nbsp; · &nbsp; Metal &nbsp; · &nbsp; WebRTC
   <br><br>
   <a href="#first-session">First session</a> &nbsp; · &nbsp;
+  <a href="#download-the-ipa">Download IPA</a> &nbsp; · &nbsp;
   <a href="#build-for-iphone">Build for iPhone</a> &nbsp; · &nbsp;
   <a href="#privacy-and-control">Privacy</a> &nbsp; · &nbsp;
   <a href="#inside-the-app">Inside the app</a>
@@ -52,6 +53,12 @@ Stopping voice control leaves the tunnel available for the next session.
 To turn it off, open **Settings → Phone control → … → Disconnect** in Skydive. Reconnect your usual VPN if needed.
 
 </details>
+
+## Download the IPA
+
+**[Download the latest IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)** from Releases.
+
+It is unsigned, so iOS won’t install it as is. Re-sign it with your own Apple developer account first, including both extensions (`.tunnel` and `.activity`). Skydive’s own local VPN needs the Network Extensions capability, which free Apple accounts don’t have. The IPA has no CarPlay entitlement, so Skydive doesn’t appear on the CarPlay Home Screen; to start from the car, build from source.
 
 ## Build for iPhone
 

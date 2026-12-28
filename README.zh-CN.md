@@ -6,6 +6,7 @@
   <strong>iOS 27</strong> &nbsp; · &nbsp; Swift 6 &nbsp; · &nbsp; SwiftUI &nbsp; · &nbsp; Metal &nbsp; · &nbsp; WebRTC
   <br><br>
   <a href="#第一次使用">第一次使用</a> &nbsp; · &nbsp;
+  <a href="#下载-ipa">下载 IPA</a> &nbsp; · &nbsp;
   <a href="#编译安装">编译安装</a> &nbsp; · &nbsp;
   <a href="#隐私与控制">隐私</a> &nbsp; · &nbsp;
   <a href="#内部结构">内部结构</a>
@@ -52,6 +53,12 @@ Skydive 的[内置隧道](Docs/embedded-tunnel.md)会把手机控制的流量送
 要关闭它，在 Skydive 里打开**设置 → 手机控制 → … → 断开连接**。如有需要，再重新连接你平时用的 VPN。
 
 </details>
+
+## 下载 IPA
+
+**[下载最新的 IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)**（在 Releases 里）
+
+它没有签名，不能直接安装。请先用自己的 Apple 开发者账号重新签名，两个扩展（`.tunnel` 和 `.activity`）也要签。Skydive 自带的本地 VPN 需要 Network Extensions 能力，免费 Apple 账号没有。IPA 不含 CarPlay 权限，所以 CarPlay 主屏幕上不会出现 Skydive；想在车上启动，请从源码编译。
 
 ## 编译安装
 
