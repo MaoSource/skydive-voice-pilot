@@ -21,7 +21,7 @@
 Skydive Voice Pilot, shown as Skydive on your iPhone, lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 78**<br>
+> **Unofficial iOS client · v0.30.0 · Build 80**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -59,7 +59,7 @@ To turn it off, open **Settings → Phone control → … → Disconnect** in Sk
 
 **[Join the TestFlight beta](https://testflight.apple.com/join/rHYKGvnB)** · the easiest way to install
 
-Open the link on your iPhone with Apple’s TestFlight app installed. You don’t need to sign anything. You still need iOS 27, Developer Mode, and a Mac with Xcode to prepare the iPhone once before you pair it. Controlling CarPlay in a real car needs build 80 or later; earlier beta builds can’t connect there.
+Open the link on your iPhone with Apple’s TestFlight app installed. You don’t need to sign anything. You still need iOS 27, Developer Mode, and a Mac with Xcode to prepare the iPhone once before you pair it. This version includes the CarPlay entitlement, so Skydive appears on the CarPlay Home Screen. If you have a beta older than build 80, update first: it can’t connect in a real car.
 
 **[Download the latest IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)** from Releases.
 
@@ -176,11 +176,11 @@ Controlling CarPlay from the iPhone or the widget uses the same developer connec
 
 Skydive can also be a CarPlay app of its own, with an icon on the CarPlay Home Screen. Open it and tap Start; the iPhone can stay locked if you have unlocked it once since it restarted. Stay on Skydive’s screen until it shows **Listening**, then open any app and keep talking. Return to Skydive to pause or stop. Sign in, set up phone control and start one session on the iPhone first. The buttons at the top open example requests, setup status with your remaining usage, and recent replies. Replies show only their time in the car: tap one to hear it. A live session pauses while a reply is read, then listens again.
 
-Apple must grant your developer account the CarPlay **Voice Based Conversation** entitlement for this. After approval, enable it for your App ID and set `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements` in `Config/Local.xcconfig`. Without it, everything else still works. To start on a locked iPhone, your ChatGPT sign-in stays readable to Skydive in this iPhone’s Keychain after the first unlock. It isn’t backed up or synced to other devices.
+The TestFlight version already has the entitlement this needs. If you build the app yourself, Apple must grant your developer account the CarPlay **Voice Based Conversation** entitlement. After approval, enable it for your App ID and set `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements` in `Config/Local.xcconfig`. Without it, everything else still works. To start on a locked iPhone, your ChatGPT sign-in stays readable to Skydive in this iPhone’s Keychain after the first unlock. It isn’t backed up or synced to other devices.
 
 iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. An automation can turn cellular data off for a few seconds while Skydive connects, then back on, all in the background. Set it up once:
 
-**TestFlight users** (build 80 or later) can skip step 1: [download the ready-made shortcut](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut) on the iPhone, open it and add it, then continue with step 2. It may be named **Skydive-in-the-Car** after importing. It only works with the TestFlight app’s bundle ID, so build it by hand for a re-signed IPA or your own build.
+**TestFlight users** (build 80 or later) can skip step 1: [download the ready-made shortcut](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut) on the iPhone, open it and add it, then continue with step 2. It may be named **Skydive-in-the-Car** after importing. It only works with the TestFlight app’s bundle ID, so build it by hand for a re-signed IPA or your own build. The guide inside build 80 still says to make the shortcut on a Mac; follow these steps instead.
 
 1. In Shortcuts on the iPhone, create a shortcut named **Skydive in the Car** with these actions, in order:
    1. Skydive’s **Check if Cellular Must Be Off**

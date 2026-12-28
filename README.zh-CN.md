@@ -21,7 +21,7 @@
 Skydive Voice Pilot（在手机上显示为 Skydive）让你用说话的方式操控 iPhone，在各个 App 里都能用。它把屏幕和麦克风共享给 OpenAI，再把助手的指令变成点按、滑动、打字和回到主屏幕。装好并配对之后，就不用再连着 Mac。
 
 > [!NOTE]
-> **非官方 iOS 客户端 · v0.30.0 · Build 78**<br>
+> **非官方 iOS 客户端 · v0.30.0 · Build 80**<br>
 > 这是独立项目，与 OpenAI 和 Apple 没有关联，也未获其认可。你需要一个有 Skydive 使用权限的 ChatGPT 账号。连接方式是实验性的，服务一旦变动，登录或会话都可能失效。
 
 ## 第一次使用
@@ -59,7 +59,7 @@ Skydive 的[内置隧道](Docs/embedded-tunnel.md)会把手机控制的流量送
 
 **[加入 TestFlight 测试](https://testflight.apple.com/join/rHYKGvnB)**（最简单的安装方式）
 
-先在 iPhone 上装好 Apple 的 TestFlight，再打开这个链接，不用自己签名。你仍然需要 iOS 27，打开开发者模式，并在第一次配对前用 Mac 上的 Xcode 准备好这台 iPhone。在真车上操控 CarPlay 需要 80 或更新的版本，更早的测试版在车上连不上。
+先在 iPhone 上装好 Apple 的 TestFlight，再打开这个链接，不用自己签名。你仍然需要 iOS 27，打开开发者模式，并在第一次配对前用 Mac 上的 Xcode 准备好这台 iPhone。这个版本自带 CarPlay 权限，CarPlay 主屏幕上会有 Skydive 图标。如果装的是 80 之前的测试版，请先更新，旧版在真车上连不上。
 
 **[下载最新的 IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)**（在 Releases 里）
 
@@ -176,11 +176,11 @@ Skydive 要先看、再想、再动手，所以适合回合制游戏和菜单操
 
 Skydive 也可以作为独立的 CarPlay App，在 CarPlay 主屏幕上有自己的图标。打开它，点“开始”；只要 iPhone 重启后解锁过一次，就可以一直锁着。请停留在 Skydive 的页面，直到显示**正在聆听**，然后就可以打开任意 App 继续说。回到 Skydive 可以暂停或停止。使用前，请先在 iPhone 上登录、设置好手机控制，并完整开始过一次会话。顶部的按钮可以打开示例指令、设置状态与剩余用量，以及最近的回复。在车上，回复只显示时间，点一下就会读出来。读回复时会暂停正在进行的会话，读完再继续聆听。
 
-这需要 Apple 给你的开发者账号开通 CarPlay **Voice Based Conversation** 权限。获批后，在你的 App ID 上启用它，并在 `Config/Local.xcconfig` 里设置 `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements`。没有这项权限，其他功能照常可用。为了能在锁屏时开始，iPhone 首次解锁之后，Skydive 就能从这台 iPhone 的钥匙串里读取你的 ChatGPT 登录状态。它不会备份，也不会同步到其他设备。
+TestFlight 版已经带有所需的权限。自己编译时，需要 Apple 给你的开发者账号开通 CarPlay **Voice Based Conversation** 权限。获批后，在你的 App ID 上启用它，并在 `Config/Local.xcconfig` 里设置 `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements`。没有这项权限，其他功能照常可用。为了能在锁屏时开始，iPhone 首次解锁之后，Skydive 就能从这台 iPhone 的钥匙串里读取你的 ChatGPT 登录状态。它不会备份，也不会同步到其他设备。
 
 VPN 走蜂窝网络时，iOS 会拒绝手机控制的连接，这在车上很常见。可以用一个自动化来解决：Skydive 连接时关闭蜂窝数据几秒钟，连上后再打开，全程在后台进行。只需设置一次：
 
-**TestFlight 用户**（80 或更新的版本）可以跳过第 1 步：在 iPhone 上[下载做好的快捷指令](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut)，打开并添加，然后从第 2 步开始。导入后的名称可能是 **Skydive-in-the-Car**。它只认 TestFlight 版的包名，重新签名的 IPA 和自己编译的版本请手动建。
+**TestFlight 用户**（80 或更新的版本）可以跳过第 1 步：在 iPhone 上[下载做好的快捷指令](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut)，打开并添加，然后从第 2 步开始。导入后的名称可能是 **Skydive-in-the-Car**。它只认 TestFlight 版的包名，重新签名的 IPA 和自己编译的版本请手动建。80 版 App 里的说明还写着在 Mac 上生成快捷指令，请以这里为准。
 
 1. 在 iPhone 的“快捷指令”里新建一个快捷指令，命名为 **Skydive in the Car**，按顺序加入这些操作：
    1. Skydive 的**检查是否要关闭蜂窝**
