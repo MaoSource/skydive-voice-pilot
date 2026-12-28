@@ -59,11 +59,11 @@ Skydive 的[内置隧道](Docs/embedded-tunnel.md)会把手机控制的流量送
 
 **[加入 TestFlight 测试](https://testflight.apple.com/join/rHYKGvnB)**（最简单的安装方式）
 
-先在 iPhone 上装好 Apple 的 TestFlight，再打开这个链接，不用自己签名。你仍然需要 iOS 27，打开开发者模式，并在第一次配对前用 Mac 上的 Xcode 准备好这台 iPhone。
+先在 iPhone 上装好 Apple 的 TestFlight，再打开这个链接，不用自己签名。你仍然需要 iOS 27，打开开发者模式，并在第一次配对前用 Mac 上的 Xcode 准备好这台 iPhone。在真车上操控 CarPlay 需要 80 或更新的版本，更早的测试版在车上连不上。
 
 **[下载最新的 IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)**（在 Releases 里）
 
-IPA 没有签名，不能直接安装。请先用自己的 Apple 开发者账号重新签名，两个扩展（`.tunnel` 和 `.activity`）也要签。Skydive 自带的本地 VPN 需要 Network Extensions 能力，免费 Apple 账号没有。它不含 CarPlay 权限，所以 CarPlay 主屏幕上不会出现 Skydive；想在车上启动，请用 TestFlight 版，或从源码编译。
+IPA 没有签名，不能直接安装。请先用自己的 Apple 开发者账号重新签名，两个扩展（`.tunnel` 和 `.activity`）也要签。Skydive 自带的本地 VPN 需要 Network Extensions 能力，免费 Apple 账号没有。它不含 CarPlay 权限，所以 CarPlay 主屏幕上不会出现 Skydive。你仍然可以在 iPhone 上选择 **CarPlay** 开始会话，或用 CarPlay 小组件启动，见[操控 CarPlay](#操控-carplay)。
 
 ## 编译安装
 
@@ -180,9 +180,17 @@ Skydive 也可以作为独立的 CarPlay App，在 CarPlay 主屏幕上有自己
 
 VPN 走蜂窝网络时，iOS 会拒绝手机控制的连接，这在车上很常见。可以用一个自动化来解决：Skydive 连接时关闭蜂窝数据几秒钟，连上后再打开，全程在后台进行。只需设置一次：
 
-1. 在 Mac 上运行 `python3 Scripts/make-shortcut.py`，再把 `.build/Skydive in the Car.shortcut` 隔空投送到 iPhone。这个快捷指令只能配合用同一份 `Config/Local.xcconfig` 编译的 App 使用。
-2. 在 iPhone 的“快捷指令”里新建自动化：打开 **Skydive** 时，立即运行，并选择 **Skydive in the Car**。
-3. 如果不想点“开始”，打开**设置 → 在车上启动 → 在 CarPlay 上打开时自动开始**。之后每次在 CarPlay 上打开 Skydive，都会立即共享车机屏幕和麦克风。
+1. 在 iPhone 的“快捷指令”里新建一个快捷指令，命名为 **Skydive in the Car**，按顺序加入这些操作：
+   1. Skydive 的**检查是否要关闭蜂窝**
+   2. **如果**上一步的结果为真：
+      - 关闭**蜂窝数据**
+      - Skydive 的**等待手机连接完成**
+      - 打开**蜂窝数据**
+   3. **结束如果**
+2. 新建自动化：打开 **Skydive** 时，立即运行，并选择 **Skydive in the Car**。
+3. 如果 CarPlay 主屏幕上有 Skydive，又不想点“开始”，打开**设置 → 在车上启动 → 在 CarPlay 上打开时自动开始**。之后每次在 CarPlay 上打开 Skydive，都会立即共享车机屏幕和麦克风。
+
+如果你自己编译 App，也可以让 Mac 生成第 1 步的快捷指令：运行 `python3 Scripts/make-shortcut.py`，再把 `.build/Skydive in the Car.shortcut` 隔空投送到 iPhone。它只能配合用同一份 `Config/Local.xcconfig` 编译的 App 使用。
 
 如果你用 VPN App，请先打开它，再打开 Skydive。自动化会等 25 秒，看你是否开始。超过之后，Skydive 会请你回到主屏幕，重新打开它。当 iPhone 屏幕上正开着 Skydive 时，从车上打开不会触发自动化，所以请先锁定 iPhone。没有设置自动化时，它会请你自己关闭再打开蜂窝数据。
 

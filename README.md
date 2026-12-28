@@ -59,11 +59,11 @@ To turn it off, open **Settings → Phone control → … → Disconnect** in Sk
 
 **[Join the TestFlight beta](https://testflight.apple.com/join/rHYKGvnB)** · the easiest way to install
 
-Open the link on your iPhone with Apple’s TestFlight app installed. You don’t need to sign anything. You still need iOS 27, Developer Mode, and a Mac with Xcode to prepare the iPhone once before you pair it.
+Open the link on your iPhone with Apple’s TestFlight app installed. You don’t need to sign anything. You still need iOS 27, Developer Mode, and a Mac with Xcode to prepare the iPhone once before you pair it. Controlling CarPlay in a real car needs build 80 or later; earlier beta builds can’t connect there.
 
 **[Download the latest IPA](https://github.com/MaoSource/skydive-voice-pilot/releases/latest)** from Releases.
 
-The IPA is unsigned, so iOS won’t install it as is. Re-sign it with your own Apple developer account first, including both extensions (`.tunnel` and `.activity`). Skydive’s own local VPN needs the Network Extensions capability, which free Apple accounts don’t have. The IPA has no CarPlay entitlement, so Skydive doesn’t appear on the CarPlay Home Screen; to start from the car, use TestFlight or build from source.
+The IPA is unsigned, so iOS won’t install it as is. Re-sign it with your own Apple developer account first, including both extensions (`.tunnel` and `.activity`). Skydive’s own local VPN needs the Network Extensions capability, which free Apple accounts don’t have. The IPA has no CarPlay entitlement, so Skydive doesn’t appear on the CarPlay Home Screen. You can still choose **CarPlay** on the iPhone and start there, or use the CarPlay widget. See [Controlling CarPlay](#controlling-carplay).
 
 ## Build for iPhone
 
@@ -180,9 +180,17 @@ Apple must grant your developer account the CarPlay **Voice Based Conversation**
 
 iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. An automation can turn cellular data off for a few seconds while Skydive connects, then back on, all in the background. Set it up once:
 
-1. On the Mac, run `python3 Scripts/make-shortcut.py` and AirDrop `.build/Skydive in the Car.shortcut` to the iPhone. The shortcut only works with the app built from the same `Config/Local.xcconfig`.
-2. In Shortcuts on the iPhone, add an automation for when **Skydive** is opened, set it to run immediately, and choose **Skydive in the Car**.
-3. To skip the Start button, turn on **Settings → Start in the car → Start when opened on CarPlay**. Every time you open Skydive on CarPlay, it then shares the car’s screen and microphone right away.
+1. In Shortcuts on the iPhone, create a shortcut named **Skydive in the Car** with these actions, in order:
+   1. Skydive’s **Check if Cellular Must Be Off**
+   2. **If** the result is true:
+      - Turn **Cellular Data** off
+      - Skydive’s **Wait Until Phone Is Connected** (“iPhone” in build 78)
+      - Turn **Cellular Data** on
+   3. **End If**
+2. Add an automation for when **Skydive** is opened, set it to run immediately, and choose **Skydive in the Car**.
+3. If Skydive is on your CarPlay Home Screen and you want to skip the Start button, turn on **Settings → Start in the car → Start when opened on CarPlay**. Every time you open Skydive on CarPlay, it then shares the car’s screen and microphone right away.
+
+If you build the app yourself, the Mac can make the shortcut in step 1 for you: run `python3 Scripts/make-shortcut.py` and AirDrop `.build/Skydive in the Car.shortcut` to the iPhone. It only works with the app built from the same `Config/Local.xcconfig`.
 
 If you use a VPN app, turn it on before you open Skydive. The automation waits 25 seconds for a start. After that, Skydive asks you to go to the Home Screen and open it again. The automation doesn’t run in the car while Skydive is on the iPhone’s screen, so lock the iPhone first. Without the automation, it asks you to turn cellular data off and on yourself.
 
