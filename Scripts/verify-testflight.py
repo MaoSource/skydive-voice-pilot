@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check an exported IPA (or an archived .app) before it is uploaded to App Store Connect."""
 from pathlib import Path
+import json
 import plistlib
 import subprocess
 import sys
@@ -35,6 +36,15 @@ def verify(app):
                 'NSPhotoLibraryAddUsageDescription', 'NSLocalNetworkUsageDescription']:
         check(info.get(key), f'Missing {key}')
     check(not list(app.rglob('*.debug.dylib')), 'This is a debug build')
+    # App Store Connect rejects Shortcuts actions that name Apple products (error 90626).
+    metadata = list(app.rglob('extract.actionsdata'))
+    check(metadata, 'No App Intents metadata found')
+    for path in metadata:
+        for name, action in json.loads(path.read_text())['actions'].items():
+            texts = [action['title']['key'],
+                     ((action.get('descriptionMetadata') or {}).get('descriptionText') or {}).get('key', '')]
+            for text in texts:
+                check('iphone' not in text.lower(), f'{name}: App Intent text contains "iPhone": {text}')
     extensions = sorted((app / 'PlugIns').glob('*.appex'))
     check([e.stem for e in extensions] == ['GlideTunnel', 'SkydiveActivity'], 'An extension is missing')
     for bundle in [app, *extensions]:

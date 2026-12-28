@@ -17,8 +17,8 @@ struct NeedsCellularOffIntent: AppIntent {
 
 /// Never throws and never starts anything, so cellular data always comes back on.
 struct WaitForPhoneIntent: AppIntent {
-    static let title: LocalizedStringResource = "Wait Until iPhone Is Connected"
-    static let description = IntentDescription("Waits up to 25 seconds until Skydive controls this iPhone. Turn cellular data on after this action.")
+    static let title: LocalizedStringResource = "Wait Until Phone Is Connected"
+    static let description = IntentDescription("Waits up to 25 seconds until Skydive controls this phone. Turn cellular data on after this action.")
     static var supportedModes: IntentModes { .background }
     static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
 

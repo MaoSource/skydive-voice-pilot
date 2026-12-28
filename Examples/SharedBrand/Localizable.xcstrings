@@ -5663,7 +5663,7 @@
         }
       }
     },
-    "Wait Until iPhone Is Connected": {
+    "Wait Until Phone Is Connected": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -5673,12 +5673,12 @@
         }
       }
     },
-    "Waits up to 25 seconds until Skydive controls this iPhone. Turn cellular data on after this action.": {
+    "Waits up to 25 seconds until Skydive controls this phone. Turn cellular data on after this action.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最多等 25 秒，直到 Skydive 能控制这台 iPhone。请在此操作之后打开蜂窝数据。"
+            "value": "最多等 25 秒，直到 Skydive 能控制这台手机。请在此操作之后打开蜂窝数据。"
           }
         }
       }
