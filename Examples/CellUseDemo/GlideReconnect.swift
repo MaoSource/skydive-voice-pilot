@@ -7,6 +7,10 @@ enum GlideReconnectError: Error {
     case tunnel, unavailable, choose, pairing, network, portrait, busy, carPlay
     /// iOS turned the connection down at once, as it does while the VPN uses cellular.
     case refused
+    /// Refused as well, and without a VPN app the service can't be reached afterwards either.
+    case vpnOff
+    /// The phone was connected, but not for long enough to start.
+    case dropped
     /// The phone is connected but the service can't be reached.
     case offline
 }

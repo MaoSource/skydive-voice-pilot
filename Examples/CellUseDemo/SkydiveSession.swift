@@ -56,7 +56,9 @@ import SwiftUI
         guard phase != applied else { return }
         applied = phase
         if phase == .background {
-            if starting && startingCar { problem = String(localized:"Stay in Skydive while the session connects.") }
+            // Leaving is what the user was asked to do.
+            if starting && (wait == .reopen || wait == .lockPhone) { CellularAutomation.expect() }
+            else if starting && startingCar { problem = String(localized:"Stay in Skydive while the session connects.") }
             startTask?.cancel()
             live.background(true)
         }
@@ -105,13 +107,15 @@ import SwiftUI
                 var online = Task { await StartNetwork.online() }
                 let cellular = network.onCellular
                 do {
-                    defer { online.cancel() }
-                    let retried = try await linkPhone()
+                    defer { online.cancel(); skydive_capture_hold(false) }
+                    let retried = try await linkPhone(online)
                     // Before cellular data comes back: switching screens fails after it.
                     if car {
                         StartLog.shared.openingCarPlay()
                         try await model.openCarPlay()
                     }
+                    // From here on cellular data can return at any time.
+                    if retried { skydive_capture_hold(true) }
                     linked = true
                     if retried || network.onCellular != cellular {
                         // That answer came from another network.
@@ -123,6 +127,7 @@ import SwiftUI
                         meter.cancel()
                         meter = Task { await account.usage() }
                     }
+                    if retried { try await resumeScreen() }
                 }
                 catch {
                     meter.cancel()
@@ -151,17 +156,13 @@ import SwiftUI
 
     func cancelStart() { startTask?.cancel() }
 
-    private var canRunShortcut: Bool {
-        phonePhase == .active && CellularShortcut.ready && !CellularShortcut.running && CellularShortcut.waiting == 0
-    }
-
-    /// A running shortcut or automation makes the change itself.
-    private func ask(_ change: StartNetwork.Wait) { wait = CellularShortcut.running || (blocked && CellularShortcut.waiting > 0) ? nil : change }
+    /// A running automation makes the change itself.
+    private func ask(_ change: StartNetwork.Wait) { wait = CellularAutomation.running || (blocked && CellularAutomation.waiting > 0) ? nil : change }
 
     /// Connect to the phone. While iOS refuses because of cellular data, say so and
     /// keep trying: turning it off is enough to go on. True if it took more than one try.
-    private func linkPhone() async throws -> Bool {
-        let deadline = ContinuousClock.now.advanced(by:.seconds(60))
+    private func linkPhone(_ online: Task<Bool,Never>) async throws -> Bool {
+        let begin = ContinuousClock.now, deadline = begin.advanced(by:.seconds(60))
         var others = 0, retried = false, again = false
         while true {
             do {
@@ -175,24 +176,29 @@ import SwiftUI
                 StartLog.shared.failed(GlideReconnectError.unavailable,device:model.lastFailure)
                 try await Task.sleep(for:.milliseconds(300))
             } catch GlideReconnectError.refused {
-                retried = true
                 let cellular = network.onCellular
-                blocked = cellular
-                if cellular && canRunShortcut {
-                    let opened = await CellularShortcut.run(car:startingCar)
+                // Say so before the automation switches cellular data for nothing. Where
+                // the service works without a VPN, the start goes on.
+                if !retried && cellular && !network.fullVPN {
+                    let reachable = await online.value
                     try Task.checkCancellation()
-                    // Shortcuts takes the iPhone's screen, which ends a start from
-                    // there. The shortcut begins it again.
-                    if opened && !(carInFront && startingCar) { throw CancellationError() }
+                    if !reachable && !network.fullVPN { throw GlideReconnectError.vpnOff }
                 }
+                retried = true
+                blocked = cellular
                 wait = nil
-                if cellular { ask(CellularShortcut.ready && phonePhase != .active ? .openPhone : .cellularOff) }
+                // A start as soon as Skydive opens can be ahead of the automation.
+                if cellular && ContinuousClock.now - begin > .seconds(4) {
+                    // While Skydive is on the iPhone's screen, opening it in the car
+                    // doesn't count as opening it, so the automation doesn't run.
+                    ask(!CellularAutomation.ready ? .cellularOff : carInFront && phonePhase == .active ? .lockPhone : .reopen)
+                }
                 // The VPN needs a moment to move to the other network.
                 if !cellular { others += 1 }
                 guard ContinuousClock.now < deadline, others < 8 else { throw GlideReconnectError.refused }
                 for _ in 0..<10 {
                     try await Task.sleep(for:.milliseconds(200))
-                    if cellular && (!network.onCellular || canRunShortcut) { break }
+                    if cellular && !network.onCellular { break }
                 }
             }
         }
@@ -215,7 +221,7 @@ import SwiftUI
         let deadline = ContinuousClock.now.advanced(by:.seconds(60))
         while await !StartNetwork.online() {
             try Task.checkCancellation()
-            guard model.hasSession else { throw GlideReconnectError.unavailable }
+            guard model.hasSession else { throw GlideReconnectError.dropped }
             guard ContinuousClock.now < deadline else { throw GlideReconnectError.offline }
             ask(network.missing)
             try await Task.sleep(for:.milliseconds(500))
@@ -224,7 +230,18 @@ import SwiftUI
         wait = nil
     }
 
-    /// For the shortcut: until the phone is connected, the start ends or time is up.
+    /// Take screenshots again once the network has settled, and check that they arrive.
+    private func resumeScreen() async throws {
+        try await network.settle()
+        skydive_capture_hold(false)
+        let resumed = Date(), deadline = ContinuousClock.now.advanced(by:.seconds(8))
+        while model.latestFrame.map({ $0.metadata.receivedAt <= resumed }) ?? true {
+            guard model.hasSession, ContinuousClock.now < deadline else { throw GlideReconnectError.dropped }
+            try await Task.sleep(for:.milliseconds(40))
+        }
+    }
+
+    /// For the automation: until the phone is connected, the start ends or time is up.
     func waitForLink() async {
         let begin = ContinuousClock.now
         while ContinuousClock.now < begin.advanced(by:.seconds(25)) {
@@ -257,6 +274,8 @@ import SwiftUI
                 : network.fullVPN
                 ? String(localized:"Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry.")
                 : String(localized:"Your VPN app is off. Turn it on, then tap Start again.")
+        case .vpnOff: problem = String(localized:"Your VPN app is off. Turn it on, then tap Start again.")
+        case .dropped: problem = String(localized:"The iPhone connection was lost. Reopen Skydive, then tap Start.")
         case .offline: problem = String(localized:"Check your network and start another session.")
         case .busy: problem = String(localized:"Phone control is busy. Try again in a moment.")
         default:

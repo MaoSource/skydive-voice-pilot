@@ -13,6 +13,10 @@ int32_t skydive_launch_ms(uint64_t request, bool service);
 void skydive_carplay_select(bool on);
 int32_t skydive_carplay_status(void);
 
+// Pauses screenshots while the VPN changes networks, so that the phone connection
+// survives the moment without an address. Always release it again.
+void skydive_capture_hold(bool on);
+
 // Degrees the latest phone image is turned: 0, 90 or 270. Negative means a wide
 // image whose direction is unknown. Touches always use the image's own axes.
 int32_t skydive_screen_turn(void);

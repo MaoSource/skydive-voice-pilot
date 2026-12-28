@@ -3,7 +3,18 @@
 /// for example while a large app opens. It returns by itself, so keep the paired
 /// session and try again instead of ending it.
 mod capture_recovery {
-    use std::time::Duration;
+    use std::{sync::atomic::{AtomicBool, Ordering::SeqCst}, time::Duration};
+
+    /// How often a held loop looks again.
+    pub(super) const HELD: Duration = Duration::from_millis(50);
+    static HOLD: AtomicBool = AtomicBool::new(false);
+
+    /// Take no screenshots while the VPN changes networks. For a moment its address is
+    /// gone, and the connection to the phone only survives if neither end sends.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn skydive_capture_hold(on: bool) { HOLD.store(on, SeqCst); }
+
+    pub(super) fn held() -> bool { HOLD.load(SeqCst) }
 
     const LIMIT: Duration = Duration::from_secs(20);
     // Report a locked or unavailable phone soon when a session is starting.

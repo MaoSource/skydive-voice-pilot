@@ -7,11 +7,12 @@ import Network
 @MainActor final class StartNetwork {
     /// What the user has to change before the start can go on.
     enum Wait: Equatable {
-        case openPhone, cellularOff, internet, vpn
+        case reopen, lockPhone, cellularOff, internet, vpn
 
         var title: String {
             switch self {
-            case .openPhone: String(localized:"Open Skydive on your iPhone to continue")
+            case .reopen: String(localized:"Go to the Home Screen and reopen Skydive")
+            case .lockPhone: String(localized:"Lock your iPhone, then reopen Skydive")
             case .cellularOff: String(localized:"Turn off cellular data for a moment")
             case .internet: String(localized:"iPhone connected. Turn cellular data on")
             case .vpn: String(localized:"iPhone connected, but OpenAI can’t be reached. Check your VPN")
@@ -21,7 +22,20 @@ import Network
 
     static let shared = StartNetwork()
     private let monitor = NWPathMonitor()
-    private init() { monitor.start(queue:DispatchQueue(label:"skydive.network",qos:.utility)) }
+    private var changed = ContinuousClock.now
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] _ in Task { @MainActor in self?.changed = .now } }
+        monitor.start(queue:DispatchQueue(label:"skydive.network",qos:.utility))
+    }
+
+    /// When cellular data returns, a VPN app sets up its connection again, usually
+    /// within a second. Wait until the network has been quiet for that long.
+    func settle() async throws {
+        let deadline = ContinuousClock.now.advanced(by:.seconds(6))
+        while ContinuousClock.now < min(deadline,changed.advanced(by:.seconds(1))) {
+            try await Task.sleep(for:.milliseconds(50))
+        }
+    }
 
     /// The first physical interface carries the VPN as well. The VPN's own interface
     /// comes before it and doesn't say which one that is.

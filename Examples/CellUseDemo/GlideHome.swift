@@ -124,7 +124,8 @@ struct GlideHome: View {
         GeometryReader { geo in
             let compact = geo.size.height < 690 || textSize >= .xxLarge
             let content = VStack(spacing:0) {
-                HStack(spacing:7) { Image("SkydiveMark").resizable().frame(width:23,height:23); Text("Skydive") }.font(.title2.bold()).padding(.top,compact ? 16 : 26)
+                HStack(spacing:7) { Image("SkydiveMark").resizable().frame(width:23,height:23); Text(verbatim:"Skydive Voice Pilot").lineLimit(1).minimumScaleFactor(0.6) }
+                    .font(.title2.bold()).padding(.horizontal,52).padding(.top,compact ? 16 : 26)
                     .frame(maxWidth:.infinity)
                     .overlay(alignment:.topLeading) {
                         if account.signedIn {
@@ -391,8 +392,8 @@ private struct SkydiveSettings: View {
                     } label: {
                         Label("Action Button",systemImage:"button.vertical.left.press")
                     }
-                    NavigationLink { CellularGuide() } label: {
-                        Label("Start over cellular",systemImage:"antenna.radiowaves.left.and.right")
+                    NavigationLink { CarGuide() } label: {
+                        Label("Start in the car",systemImage:"car")
                     }
                     NavigationLink { MicrophoneCheck() } label: {
                         Label("Test microphone",systemImage:"mic")
@@ -479,9 +480,9 @@ private struct SkydiveSettings: View {
                 Section {
                     let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
-                    LabeledContent("Skydive",value:String(localized:"\(version) (build \(build))"))
+                    LabeledContent(String("Skydive Voice Pilot"),value:String(localized:"\(version) (build \(build))"))
                 } footer: {
-                    Text("An unofficial client for personal use.")
+                    Text("An independent, unofficial client. Not affiliated with OpenAI or Apple.")
                 }
             }
             .disabled(checkingPhone)
@@ -509,43 +510,31 @@ private struct SkydiveSettings: View {
     }
 }
 
-/// Skydive can't create a shortcut or switch cellular data, so the user sets this up once.
-private struct CellularGuide: View {
+/// Skydive can't create an automation or switch cellular data, so the user sets this up once.
+private struct CarGuide: View {
     @Environment(\.scenePhase) private var phase
-    @State private var ready = CellularShortcut.ready
+    @State private var ready = CellularAutomation.ready
     @AppStorage(SkydiveSession.startOnOpenKey) private var startOnOpen = false
     var body: some View {
         List {
-            Section {
-                Text("iOS blocks phone control while the VPN uses cellular, as it often does in a car. A shortcut can turn cellular data off while Skydive connects, then back on.")
-                if ready { Label("Ready. Skydive runs it when needed.",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
-            }
-            Section {
-                Text("1. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.")
-                Text("2. Add Check if Cellular Must Be Off from Skydive.")
-                Text("3. Add If, and check that the result is true.")
-                Text("4. Inside If, add Set Cellular Data Off, Wait Until iPhone Is Connected, then Set Cellular Data On.")
-            } header: { Text("In the background") }
-            footer: { Text("Runs without opening Shortcuts. Tap Start within 25 seconds of opening Skydive.") }
             Section {
                 Toggle("Start when opened on CarPlay",isOn:$startOnOpen)
             } footer: {
                 Text("Opening Skydive on CarPlay then shares the car’s screen and microphone with OpenAI right away.")
             }
-            Section("Without an automation") {
-                Text("1. Create a shortcut named “\(CellularShortcut.name)”.")
-                Text("2. Add Set Cellular Data and change it to Off.")
-                Text("3. Add Connect iPhone for CarPlay from Skydive.")
-                Text("4. Add Set Cellular Data again and leave it On.")
-                Text("5. Run it once. This starts a CarPlay session.")
-                Button("Open Shortcuts") { UIApplication.shared.open(URL(string:"shortcuts://create-shortcut")!) }
-            }
             Section {
-                Text("Then tap Start as usual. From Skydive on CarPlay, also open Skydive on your iPhone.")
+                Text("1. Add the “Skydive in the Car” shortcut that you made on your Mac.")
+                Text("2. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.")
+                Text("3. Choose “Skydive in the Car” as the shortcut to run.")
+                Button("Open Shortcuts") { UIApplication.shared.open(URL(string:"shortcuts://")!) }
+            } header: { Text("Set up once") }
+            footer: { Text("iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background.") }
+            if ready {
+                Section { Label("The automation is working.",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
             }
         }
-        .navigationTitle("Start over cellular")
-        .onChange(of:phase) { _,_ in ready = CellularShortcut.ready }
+        .navigationTitle("Start in the car")
+        .onChange(of:phase) { _,_ in ready = CellularAutomation.ready }
     }
 }
 

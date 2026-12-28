@@ -21,6 +21,12 @@ after = '''                Err(failure) => {
 '''
 changes = [
     (before, after),
+    ('        let capture = async {\n', '''        let capture = async {
+            if capture_recovery::held() {
+                tokio::time::sleep(capture_recovery::HELD).await;
+                return Ok(());
+            }
+'''),
     ('    let mut turn = ScreenTurn::new(adapter.clone(), handshake.clone());\n',
      '    let mut turn = ScreenTurn::new(adapter.clone(), handshake.clone());\n    let seen_screen = std::cell::Cell::new(false);\n'),
     ('            emitter.display_geometry(geometry)?;\n            if on_car',

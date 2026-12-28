@@ -291,16 +291,6 @@
         }
       }
     },
-    "An unofficial client for personal use.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "非官方客户端，仅供个人使用。"
-          }
-        }
-      }
-    },
     "App service declined or couldn’t confirm the launch": {
       "localizations": {
         "zh-Hans": {
@@ -5633,122 +5623,12 @@
         }
       }
     },
-    "Connect iPhone for CarPlay": {
+    "Go to the Home Screen and reopen Skydive": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为 CarPlay 连接手机"
-          }
-        }
-      }
-    },
-    "Start Skydive on CarPlay and wait until it controls this iPhone. Turn cellular data off before this action and on after it. The session then shares your CarPlay screen and microphone with OpenAI using your sharing preferences.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 CarPlay 上启动 Skydive，并等到它能控制这台 iPhone。请在此操作前关闭蜂窝数据，之后再打开。随后会话会按你的共享偏好，与 OpenAI 共享 CarPlay 屏幕和麦克风。"
-          }
-        }
-      }
-    },
-    "Connect iPhone": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接手机"
-          }
-        }
-      }
-    },
-    "Open Skydive on your iPhone to continue": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在手机上打开 Skydive"
-          }
-        }
-      }
-    },
-    "Start over cellular": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用蜂窝启动"
-          }
-        }
-      }
-    },
-    "iOS blocks phone control while the VPN uses cellular, as it often does in a car. A shortcut can turn cellular data off while Skydive connects, then back on.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "VPN 走蜂窝时，iOS 不允许建立手机控制，车上经常如此。快捷指令可以在 Skydive 连接时暂时关闭蜂窝数据，连上后再打开。"
-          }
-        }
-      }
-    },
-    "Ready. Skydive runs it when needed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已就绪，需要时 Skydive 会自动运行。"
-          }
-        }
-      }
-    },
-    "1. Create a shortcut named “%@”.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1. 新建快捷指令，命名为“%@”。"
-          }
-        }
-      }
-    },
-    "2. Add Set Cellular Data and change it to Off.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2. 添加“设定蜂窝数据”，改成关闭。"
-          }
-        }
-      }
-    },
-    "3. Add Connect iPhone for CarPlay from Skydive.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3. 添加 Skydive 的“为 CarPlay 连接手机”。"
-          }
-        }
-      }
-    },
-    "4. Add Set Cellular Data again and leave it On.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4. 再添加一次“设定蜂窝数据”，保持打开。"
-          }
-        }
-      }
-    },
-    "5. Run it once. This starts a CarPlay session.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5. 运行一次。这会开始一个 CarPlay 会话。"
+            "value": "请回到主屏幕，重新打开 Skydive"
           }
         }
       }
@@ -5759,16 +5639,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开快捷指令"
-          }
-        }
-      }
-    },
-    "Then tap Start as usual. From Skydive on CarPlay, also open Skydive on your iPhone.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "之后照常点“开始”。如果从 CarPlay 上的 Skydive 启动，还要在手机上打开 Skydive。"
           }
         }
       }
@@ -5813,66 +5683,6 @@
         }
       }
     },
-    "1. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1. 在“快捷指令”里新建自动化：打开 Skydive 时，立即运行。"
-          }
-        }
-      }
-    },
-    "2. Add Check if Cellular Must Be Off from Skydive.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2. 添加 Skydive 的“检查是否要关闭蜂窝”。"
-          }
-        }
-      }
-    },
-    "3. Add If, and check that the result is true.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3. 添加“如果”，条件是上一步的结果为真。"
-          }
-        }
-      }
-    },
-    "4. Inside If, add Set Cellular Data Off, Wait Until iPhone Is Connected, then Set Cellular Data On.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4. 在“如果”里依次添加：关闭蜂窝数据、等待手机连接完成、打开蜂窝数据。"
-          }
-        }
-      }
-    },
-    "In the background": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "后台运行"
-          }
-        }
-      }
-    },
-    "Runs without opening Shortcuts. Tap Start within 25 seconds of opening Skydive.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不会跳到“快捷指令”。请在打开 Skydive 后 25 秒内点“开始”。"
-          }
-        }
-      }
-    },
     "Start when opened on CarPlay": {
       "localizations": {
         "zh-Hans": {
@@ -5893,22 +5703,22 @@
         }
       }
     },
-    "Without an automation": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不用自动化"
-          }
-        }
-      }
-    },
     "Couldn’t reach OpenAI. The network may be weak. Try again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "连不上 OpenAI，网络可能不稳定。请重试。"
+          }
+        }
+      }
+    },
+    "The iPhone connection was lost. Reopen Skydive, then tap Start.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机连接断了。请重新打开 Skydive，再点开始。"
           }
         }
       }
@@ -5929,6 +5739,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "手机已连接，但连不上 OpenAI，请检查 VPN"
+          }
+        }
+      }
+    },
+    "Start in the car": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在车上启动"
+          }
+        }
+      }
+    },
+    "Set up once": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需设置一次"
+          }
+        }
+      }
+    },
+    "1. Add the “Skydive in the Car” shortcut that you made on your Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 添加你在 Mac 上生成的快捷指令“Skydive in the Car”。"
+          }
+        }
+      }
+    },
+    "2. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 在“快捷指令”里新建自动化：打开 Skydive 时，立即运行。"
+          }
+        }
+      }
+    },
+    "3. Choose “Skydive in the Car” as the shortcut to run.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 选择运行“Skydive in the Car”。"
+          }
+        }
+      }
+    },
+    "iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 走蜂窝时，iOS 不允许建立手机控制，车上经常如此。自动化会在 Skydive 连接时暂时关闭蜂窝数据，连上后再打开，全程在后台运行。"
+          }
+        }
+      }
+    },
+    "The automation is working.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动化已生效。"
+          }
+        }
+      }
+    },
+    "Lock your iPhone, then reopen Skydive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请锁定手机，再重新打开 Skydive"
+          }
+        }
+      }
+    },
+    "An independent, unofficial client. Not affiliated with OpenAI or Apple.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立开发的非官方客户端，与 OpenAI 和 Apple 没有关联。"
           }
         }
       }

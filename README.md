@@ -1,5 +1,6 @@
 <div align="center">
-  <img src="Docs/Brand/skydive.webp" width="100%" alt="Skydive for iOS — Control your iPhone by voice">
+  <img src="Docs/Brand/skydive.webp" width="100%" alt="Skydive Voice Pilot — Control your iPhone by voice">
+  <h1>Skydive Voice Pilot</h1>
   <br><br>
   <strong>iOS 27</strong> &nbsp; · &nbsp; Swift 6 &nbsp; · &nbsp; SwiftUI &nbsp; · &nbsp; Metal &nbsp; · &nbsp; WebRTC
   <br><br>
@@ -14,7 +15,7 @@
 > **“Open Spotify and go to Your Library.”**<br>
 > **“Keep the music playing and open Calculator.”**
 
-Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
+Skydive Voice Pilot, shown as Skydive on your iPhone, lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
 > **Unofficial iOS client · v0.30.0 · Build 78**<br>
@@ -58,8 +59,8 @@ Use a **physical iPhone running iOS 27** with Developer Mode enabled. On the Mac
 Install Git, Python 3, XcodeGen, ripgrep and Rust via rustup. Ensure both `cargo` and `rustup` are on your path.
 
 ```sh
-git clone https://github.com/JuanQuenga/skydive-ios.git
-cd skydive-ios
+git clone https://github.com/MaoSource/skydive-voice-pilot.git
+cd skydive-voice-pilot
 cp Config/Local.xcconfig.example Config/Local.xcconfig
 ```
 
@@ -164,7 +165,13 @@ Skydive can also be a CarPlay app of its own, with an icon on the CarPlay Home S
 
 Apple must grant your developer account the CarPlay **Voice Based Conversation** entitlement for this. After approval, enable it for your App ID and set `PROBE_ENTITLEMENTS = Config/CarPlay.entitlements` in `Config/Local.xcconfig`. Without it, everything else still works. To start on a locked iPhone, your ChatGPT sign-in stays readable to Skydive in this iPhone’s Keychain after the first unlock. It isn’t backed up or synced to other devices.
 
-iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. Skydive then asks you to turn cellular data off for a moment and on again once connected. **Settings → Start over cellular** shows how to make a shortcut named **Connect iPhone** that does this. After it has run once, Skydive runs it when you tap Start; when starting from Skydive on CarPlay, also open Skydive on the unlocked iPhone. An automation for when Skydive opens can do the same in the background, without opening Shortcuts; the same page lists its actions.
+iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. An automation can turn cellular data off for a few seconds while Skydive connects, then back on, all in the background. Set it up once:
+
+1. On the Mac, run `python3 Scripts/make-shortcut.py` and AirDrop `.build/Skydive in the Car.shortcut` to the iPhone. The shortcut only works with the app built from the same `Config/Local.xcconfig`.
+2. In Shortcuts on the iPhone, add an automation for when **Skydive** is opened, set it to run immediately, and choose **Skydive in the Car**.
+3. To skip the Start button, turn on **Settings → Start in the car → Start when opened on CarPlay**. Every time you open Skydive on CarPlay, it then shares the car’s screen and microphone right away.
+
+If you use a VPN app, turn it on before you open Skydive. The automation waits 25 seconds for a start. After that, Skydive asks you to go to the Home Screen and open it again. The automation doesn’t run in the car while Skydive is on the iPhone’s screen, so lock the iPhone first. Without the automation, it asks you to turn cellular data off and on yourself.
 
 Use CarPlay control only when parked, or as a passenger.
 
@@ -223,6 +230,6 @@ The glass test needs a Metal-capable Mac. These checks cover local behavior. Voi
 
 ## Credits
 
-Built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee), [DeviceHub](https://github.com/JaviSoto/device-hub-ios), [idevice](https://github.com/jkcoxson/idevice) and [WebRTC](https://github.com/stasel/WebRTC). The live connection follows [Freefall’s protocol notes](https://github.com/colonelpanic8/freefall/blob/main/docs/protocol.md).
+A fork of [Skydive for iOS](https://github.com/JuanQuenga/skydive-ios) by Juan Quenga, built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee), [DeviceHub](https://github.com/JaviSoto/device-hub-ios), [idevice](https://github.com/jkcoxson/idevice) and [WebRTC](https://github.com/stasel/WebRTC). The live connection follows [Freefall’s protocol notes](https://github.com/colonelpanic8/freefall/blob/main/docs/protocol.md).
 
 The Skydive artwork comes from the ChatGPT Mac app. This project is independent of OpenAI. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
