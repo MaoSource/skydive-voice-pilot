@@ -1,6 +1,7 @@
 <div align="center">
   <img src="Docs/Brand/skydive.webp" width="100%" alt="Skydive Voice Pilot — Control your iPhone by voice">
   <h1>Skydive Voice Pilot</h1>
+  <strong>English</strong> &nbsp; · &nbsp; <a href="README.zh-CN.md">简体中文</a>
   <br><br>
   <strong>iOS 27</strong> &nbsp; · &nbsp; Swift 6 &nbsp; · &nbsp; SwiftUI &nbsp; · &nbsp; Metal &nbsp; · &nbsp; WebRTC
   <br><br>
