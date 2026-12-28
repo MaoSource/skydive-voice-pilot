@@ -523,12 +523,26 @@ private struct CarGuide: View {
                 Text("Opening Skydive on CarPlay then shares the car’s screen and microphone with OpenAI right away.")
             }
             Section {
-                Text("1. Add the “Skydive in the Car” shortcut that you made on your Mac.")
-                Text("2. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.")
-                Text("3. Choose “Skydive in the Car” as the shortcut to run.")
+                Text("1. In Shortcuts, create a shortcut called “Skydive in the Car”.")
+                VStack(alignment:.leading,spacing:8) {
+                    Text("2. Add these actions in this order:")
+                    VStack(alignment:.leading,spacing:6) {
+                        // The titles that Shortcuts shows for Skydive's own actions.
+                        Text(NeedsCellularOffIntent.title).bold()
+                        Text("If the result is true")
+                        VStack(alignment:.leading,spacing:6) {
+                            Text("Turn Cellular Data off")
+                            Text(WaitForPhoneIntent.title).bold()
+                            Text("Turn Cellular Data on")
+                        }.padding(.leading,16)
+                        Text("End If")
+                    }.font(.subheadline).padding(.leading,16)
+                }
+                Text("3. Add an automation for when Skydive is opened, set to run immediately.")
+                Text("4. Choose “Skydive in the Car” as the shortcut to run.")
                 Button("Open Shortcuts") { UIApplication.shared.open(URL(string:"shortcuts://")!) }
             } header: { Text("Set up once") }
-            footer: { Text("iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background.") }
+            footer: { Text("iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background. The actions in bold are under Skydive in Shortcuts.") }
             if ready {
                 Section { Label("The automation is working.",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
             }

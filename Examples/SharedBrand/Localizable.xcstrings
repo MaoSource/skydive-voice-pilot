@@ -5763,42 +5763,92 @@
         }
       }
     },
-    "1. Add the “Skydive in the Car” shortcut that you made on your Mac.": {
+    "1. In Shortcuts, create a shortcut called “Skydive in the Car”.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. 添加你在 Mac 上生成的快捷指令“Skydive in the Car”。"
+            "value": "1. 在“快捷指令”里新建一个快捷指令，命名为“Skydive in the Car”。"
           }
         }
       }
     },
-    "2. In Shortcuts, add an automation for when Skydive is opened, set to run immediately.": {
+    "2. Add these actions in this order:": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. 在“快捷指令”里新建自动化：打开 Skydive 时，立即运行。"
+            "value": "2. 按顺序加入这些操作："
           }
         }
       }
     },
-    "3. Choose “Skydive in the Car” as the shortcut to run.": {
+    "If the result is true": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. 选择运行“Skydive in the Car”。"
+            "value": "如果结果为真"
           }
         }
       }
     },
-    "iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background.": {
+    "Turn Cellular Data off": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "VPN 走蜂窝时，iOS 不允许建立手机控制，车上经常如此。自动化会在 Skydive 连接时暂时关闭蜂窝数据，连上后再打开，全程在后台运行。"
+            "value": "关闭蜂窝数据"
+          }
+        }
+      }
+    },
+    "Turn Cellular Data on": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开蜂窝数据"
+          }
+        }
+      }
+    },
+    "End If": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束如果"
+          }
+        }
+      }
+    },
+    "3. Add an automation for when Skydive is opened, set to run immediately.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 新建自动化：打开 Skydive 时，立即运行。"
+          }
+        }
+      }
+    },
+    "4. Choose “Skydive in the Car” as the shortcut to run.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4. 选择运行“Skydive in the Car”。"
+          }
+        }
+      }
+    },
+    "iOS blocks phone control while the VPN uses cellular, as it often does in a car. The automation turns cellular data off while Skydive connects, then back on. It runs in the background. The actions in bold are under Skydive in Shortcuts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN 走蜂窝时，iOS 不允许建立手机控制，车上经常如此。自动化会在 Skydive 连接时暂时关闭蜂窝数据，连上后再打开，全程在后台运行。粗体的操作可以在“快捷指令”的 Skydive 里找到。"
           }
         }
       }
