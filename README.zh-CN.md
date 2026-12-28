@@ -180,6 +180,8 @@ Skydive 也可以作为独立的 CarPlay App，在 CarPlay 主屏幕上有自己
 
 VPN 走蜂窝网络时，iOS 会拒绝手机控制的连接，这在车上很常见。可以用一个自动化来解决：Skydive 连接时关闭蜂窝数据几秒钟，连上后再打开，全程在后台进行。只需设置一次：
 
+**TestFlight 用户**（80 或更新的版本）可以跳过第 1 步：在 iPhone 上[下载做好的快捷指令](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut)，打开并添加，然后从第 2 步开始。导入后的名称可能是 **Skydive-in-the-Car**。它只认 TestFlight 版的包名，重新签名的 IPA 和自己编译的版本请手动建。
+
 1. 在 iPhone 的“快捷指令”里新建一个快捷指令，命名为 **Skydive in the Car**，按顺序加入这些操作：
    1. Skydive 的**检查是否要关闭蜂窝**
    2. **如果**上一步的结果为真：

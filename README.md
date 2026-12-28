@@ -180,6 +180,8 @@ Apple must grant your developer account the CarPlay **Voice Based Conversation**
 
 iOS refuses the phone connection while the VPN runs over cellular, which is common in a car. An automation can turn cellular data off for a few seconds while Skydive connects, then back on, all in the background. Set it up once:
 
+**TestFlight users** (build 80 or later) can skip step 1: [download the ready-made shortcut](https://github.com/MaoSource/skydive-voice-pilot/releases/download/v0.30.0/Skydive-in-the-Car.shortcut) on the iPhone, open it and add it, then continue with step 2. It may be named **Skydive-in-the-Car** after importing. It only works with the TestFlight app’s bundle ID, so build it by hand for a re-signed IPA or your own build.
+
 1. In Shortcuts on the iPhone, create a shortcut named **Skydive in the Car** with these actions, in order:
    1. Skydive’s **Check if Cellular Must Be Off**
    2. **If** the result is true:
