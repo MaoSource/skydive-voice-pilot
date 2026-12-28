@@ -9,7 +9,8 @@
   <a href="#download">Download</a> &nbsp; · &nbsp;
   <a href="#build-for-iphone">Build for iPhone</a> &nbsp; · &nbsp;
   <a href="#privacy-and-control">Privacy</a> &nbsp; · &nbsp;
-  <a href="#inside-the-app">Inside the app</a>
+  <a href="#inside-the-app">Inside the app</a> &nbsp; · &nbsp;
+  <a href="#community">Community</a>
 </div>
 
 <br>
@@ -239,6 +240,11 @@ The glass test needs a Metal-capable Mac. These checks cover local behavior. Voi
 ## Future features
 
 **Optional spoken replies** · Skydive could use Grok text-to-speech to read replies aloud while you’re using another app. Only the reply text would go to Grok. Skydive would keep handling microphone input and phone control, and you could still read each reply in your inbox.
+
+## Community
+
+- **QQ group** (Chinese) · 1139609706
+- **Bugs and ideas** · Open a [GitHub issue](https://github.com/MaoSource/skydive-voice-pilot/issues).
 
 ## Credits
 

@@ -9,7 +9,8 @@
   <a href="#下载">下载</a> &nbsp; · &nbsp;
   <a href="#编译安装">编译安装</a> &nbsp; · &nbsp;
   <a href="#隐私与控制">隐私</a> &nbsp; · &nbsp;
-  <a href="#内部结构">内部结构</a>
+  <a href="#内部结构">内部结构</a> &nbsp; · &nbsp;
+  <a href="#交流与反馈">QQ 群</a>
 </div>
 
 <br>
@@ -239,6 +240,11 @@ glass 测试需要支持 Metal 的 Mac。这些检查只覆盖本地行为。语
 ## 以后的功能
 
 **可选的语音回复** · 当你在用其他 App 时，Skydive 可以用 Grok 的文字转语音把回复读出来。只有回复的文字会发给 Grok。麦克风输入和手机控制仍由 Skydive 处理，每条回复也仍可以在收件箱里看。
+
+## 交流与反馈
+
+- **QQ 群** · 1139609706
+- **问题和建议** · 也可以在 [GitHub Issues](https://github.com/MaoSource/skydive-voice-pilot/issues) 里提。
 
 ## 致谢
 
