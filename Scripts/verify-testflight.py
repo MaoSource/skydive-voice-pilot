@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from local_paths import remain
+
 TUNNEL = 'com.apple.developer.networking.networkextension'
 CARPLAY = 'com.apple.developer.carplay-voice-based-conversation'
 root = Path(__file__).resolve().parents[1]
@@ -36,6 +38,7 @@ def verify(app):
                 'NSPhotoLibraryAddUsageDescription', 'NSLocalNetworkUsageDescription']:
         check(info.get(key), f'Missing {key}')
     check(not list(app.rglob('*.debug.dylib')), 'This is a debug build')
+    check(not remain(app), 'A local path of this Mac is still in the app')
     # App Store Connect rejects Shortcuts actions that name Apple products (error 90626).
     metadata = list(app.rglob('extract.actionsdata'))
     check(metadata, 'No App Intents metadata found')

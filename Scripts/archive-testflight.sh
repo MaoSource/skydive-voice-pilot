@@ -18,6 +18,8 @@ xcodegen generate --spec project.yml
 xcodebuild -project CellUseDemo.xcodeproj -scheme CellUseDemo -skipMacroValidation \
   -configuration Release -destination 'generic/platform=iOS' -derivedDataPath .build/DerivedData \
   -archivePath "$archive" ${signing[@]+"${signing[@]}"} archive
+# The upload uses the same archive, so clean it before the export.
+python3 Scripts/local_paths.py "$archive"
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$out/export" \
   -exportOptionsPlist Config/TestFlight.plist ${signing[@]+"${signing[@]}"}
 python3 Scripts/verify-testflight.py "$out/export/CellUseDemo.ipa"

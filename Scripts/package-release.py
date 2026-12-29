@@ -11,27 +11,11 @@ import plistlib
 import shutil
 import subprocess
 
+from local_paths import remain, scrub
+
 root = Path(__file__).resolve().parents[1]
 rights = root / 'Templates/EmbeddedTunnel'
 bundle_id = 'com.example.skydive'
-
-
-def scrub(app):
-    """Longest path first, so that the project's folder names go too."""
-    paths = [str(root).encode(), str(Path.home()).encode()]
-    count = 0
-    for file in sorted(app.rglob('*')):
-        if file.is_symlink() or not file.is_file():
-            continue
-        data = clean = file.read_bytes()
-        for path, name in zip(paths, [b'/src', b'/home']):
-            count += clean.count(path)
-            clean = clean.replace(path, name[:len(path)].ljust(len(path), b'_'))
-        if clean != data:
-            # Changing the length would break a binary.
-            assert len(clean) == len(data)
-            file.write_bytes(clean)
-    return count
 
 
 def sign(path, entitlements=None):
@@ -67,8 +51,7 @@ sign(app / 'PlugIns/GlideTunnel.appex', rights / 'Tunnel.entitlements')
 sign(app / 'PlugIns/SkydiveActivity.appex')
 sign(app, rights / 'Host.entitlements')
 subprocess.run(['codesign', '--verify', '--deep', '--strict', app], check=True)
-home = str(Path.home()).encode()
-if any(home in f.read_bytes() for f in app.rglob('*') if f.is_file()):
+if remain(app):
     raise SystemExit('A local path is still in the app')
 
 ipa = out / f"Skydive-Voice-Pilot-{info['CFBundleShortVersionString']}-{info['CFBundleVersion']}-unsigned.ipa"
