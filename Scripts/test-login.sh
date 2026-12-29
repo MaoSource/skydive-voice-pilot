@@ -7,6 +7,9 @@ cat >"$tmp/check.swift" <<'SWIFT'
 import Foundation
 @main struct Check {
     @MainActor static func main() async throws {
+        precondition(Thinking(stored:nil,longer:false) == .standard && Thinking(stored:"unknown",longer:false) == .standard)
+        precondition(Thinking(stored:nil,longer:true) == .longer && Thinking(stored:"fast",longer:true) == .fast)
+        precondition(Thinking.allCases.map(\.effort) == ["xlow","low","medium"])
         let session = try BrowserLogin()
         let url = session.authorizeURL(client:"fixture")
         let fields = URLComponents(url:url,resolvingAgainstBaseURL:false)!.queryItems!
@@ -29,7 +32,7 @@ import Foundation
         }
         watchdog.cancel()
         precondition(grant == "fixture")
-        print("Browser sign-in loopback and state checks passed")
+        print("Browser sign-in, state and thinking level checks passed")
     }
 }
 SWIFT

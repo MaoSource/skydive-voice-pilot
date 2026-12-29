@@ -180,7 +180,7 @@ struct SessionVault {
         return snapshot
     }
 
-    /// What the latest session asked for: low, medium, or refused when only low was accepted.
+    /// What the latest session asked for: xlow, low, medium, or refused when only low was accepted.
     private(set) var effort = "low"
 
     func answer(_ sdp: String, width: Int, height: Int, pairedLaunchAvailable: Bool, pasteAvailable: Bool = false, gesturesAvailable: Bool = false, approval: ActionApproval = .current, car: Bool = false) async throws -> String {
@@ -196,7 +196,7 @@ struct SessionVault {
         request.setValue("Glide/0.30.0 (iOS) SkydiveEvents/1",forHTTPHeaderField:"User-Agent")
         request.setValue("glide",forHTTPHeaderField:"originator")
         // Freefall's macOS command vocabulary maps mouse motion to touch coordinates.
-        effort = !car && UserDefaults.standard.bool(forKey:ThinkLonger.key) ? "medium" : "low"
+        effort = (car ? Thinking.standard : .current).effort
         var computer: [String:Any] = ["platform":"macos","reasoning_effort":effort,"command_extensions":["hangup"],
             "drawing":["supported":["ink","annotations.clear"]],"previews":["label_text"],
             "timing":["sleep_mode":"relative","client_monotonic":true,"client_action_freshness":true]]
@@ -352,7 +352,7 @@ struct SessionVault {
             (data,response) = try await http.data(for:request)
             try Task.checkCancellation()
         }
-        // The service may not take a higher effort. Start the session without it.
+        // The service may not take this effort. Start the session with low.
         if effort != "low", [400,422].contains((response as? HTTPURLResponse)?.statusCode) {
             effort = "refused"
             computer["reasoning_effort"] = "low"
@@ -370,8 +370,35 @@ struct SessionVault {
     }
 }
 
-/// A higher reasoning effort for games and other decisions. Every step takes longer.
-enum ThinkLonger { static let key = "skydive.thinkLonger" }
+/// How much the assistant thinks before each step on the iPhone. CarPlay always uses standard.
+enum Thinking: String, CaseIterable {
+    case fast, standard, longer
+
+    static let key = "skydive.thinking"
+    /// The switch this setting replaced. It counts until a level is chosen.
+    static let oldKey = "skydive.thinkLonger"
+    static var current: Self {
+        Self(stored:UserDefaults.standard.string(forKey:key),longer:UserDefaults.standard.bool(forKey:oldKey))
+    }
+    init(stored: String?, longer: Bool) {
+        self = stored.flatMap(Self.init(rawValue:)) ?? (longer ? .longer : .standard)
+    }
+
+    var effort: String {
+        switch self {
+        case .fast: "xlow"
+        case .standard: "low"
+        case .longer: "medium"
+        }
+    }
+    var title: String {
+        switch self {
+        case .fast: String(localized:"Think less")
+        case .standard: String(localized:"Standard")
+        case .longer: String(localized:"Think longer")
+        }
+    }
+}
 
 enum KeepGoing {
     static let key = "skydive.keepGoing"

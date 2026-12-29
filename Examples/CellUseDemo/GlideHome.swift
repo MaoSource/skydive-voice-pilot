@@ -343,7 +343,7 @@ private struct SkydiveSettings: View {
     @AppStorage("skydive.shareConsent.v2") private var consent = false
     @AppStorage("launch.disabled") private var launchDisabled = false
     @AppStorage(KeepGoing.key) private var keepGoing = false
-    @AppStorage(ThinkLonger.key) private var thinkLonger = false
+    @AppStorage(Thinking.key) private var thinking = Thinking.current
     @AppStorage(ActionApproval.key) private var approval = ActionApproval.risky.rawValue
     @State private var confirmFullAccess = false
     @AppStorage("launch.alarmRoutine") private var alarmRoutine = false
@@ -436,9 +436,11 @@ private struct SkydiveSettings: View {
                     Text("If the assistant goes quiet in the middle of a long task, such as a game, Skydive asks it to go on. This uses more of your account limits. Changes apply from the next session. iPhone screen only.")
                 }
                 Section {
-                    Toggle("Think longer",isOn:$thinkLonger)
+                    Picker("Thinking",selection:$thinking) {
+                        ForEach(Thinking.allCases,id:\.self) { Text($0.title).tag($0) }
+                    }
                 } footer: {
-                    Text("For games and other tasks that need more thought. Every step takes longer and may use more of your account limits. Changes apply from the next session. iPhone screen only.")
+                    Text("Think longer suits games and other tasks that need more thought. Every step may take longer and use more of your account limits. Think less may be slightly faster but could make more mistakes. Changes apply from the next session. iPhone screen only.")
                 }
                 Section {
                     Toggle("Open apps directly",isOn:Binding(get:{ !launchDisabled },set:{ launchDisabled = !$0 }))

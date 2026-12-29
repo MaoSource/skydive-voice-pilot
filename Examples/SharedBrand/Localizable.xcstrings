@@ -5533,6 +5533,36 @@
         }
       }
     },
+    "Thinking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考程度"
+          }
+        }
+      }
+    },
+    "Think less": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "少想一点"
+          }
+        }
+      }
+    },
+    "Standard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准"
+          }
+        }
+      }
+    },
     "Think longer": {
       "localizations": {
         "zh-Hans": {
@@ -5543,12 +5573,12 @@
         }
       }
     },
-    "For games and other tasks that need more thought. Every step takes longer and may use more of your account limits. Changes apply from the next session. iPhone screen only.": {
+    "Think longer suits games and other tasks that need more thought. Every step may take longer and use more of your account limits. Think less may be slightly faster but could make more mistakes. Changes apply from the next session. iPhone screen only.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "适合棋牌等需要多思考的任务。每一步会更慢，也可能消耗更多账户额度。更改从下次会话开始生效，仅用于 iPhone 屏幕。"
+            "value": "“多想一会儿”适合棋牌等需要多思考的任务，每一步可能更慢，也可能消耗更多账户额度。“少想一点”可能稍快，但也可能更容易出错。更改从下次会话开始生效，仅用于 iPhone 屏幕。"
           }
         }
       }
