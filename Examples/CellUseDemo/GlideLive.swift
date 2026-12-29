@@ -217,7 +217,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var feedback = NavigationFeedback()
     private var chain = TapChain()
     private var autoContinue = AutoContinue()
-    /// Nil unless the person turned on long tasks.
+    /// The person turned on long tasks.
+    private var reminding = false
+    private var typedReminder = TypedReminder()
+    /// The spoken reminders. Empty until iOS has made them.
     @ObservationIgnored private var phrases = [Data]()
     /// The next command is another tap, so its predecessor needn't wait for animations.
     private var tapFollows = false
@@ -562,7 +565,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let id = generation
         feedback = NavigationFeedback()
         chain = TapChain()
-        autoContinue = AutoContinue(); phrases = []
+        autoContinue = AutoContinue(); phrases = []; reminding = false; typedReminder = TypedReminder()
         renderer = nil
         diagnostics.start(at:origin,tappedAt:tappedAt)
         usageAccount = account
@@ -713,6 +716,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         resume(model)
         try Task.checkCancellation()
         if !car, UserDefaults.standard.bool(forKey:KeepGoing.key) {
+            reminding = true
             let id = generation
             Task { [weak self] in
                 for text in KeepGoing.phrases {
@@ -904,7 +908,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 if !handled { diagnostics.record(.feedback,allowed ? .unsupported : .paused,since:began,arrival:arrival) }
                 var result: [String:Any] = ["command_id":cmd.id,"status":handled ? "succeeded" : "failed",
                     "timestamp":Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)]
-                if !handled { result["code"] = "execution_failed" }
+                if !handled { result["code"] = (allowed ? GlideReport.Result.unsupported : .paused).code }
                 receipts[cmd.id] = result
                 results.append(result)
             }
@@ -966,20 +970,34 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     /// The assistant ends a long task with [done], for example when the user says stop.
     private func assistantStopped() {
         autoContinue.ended()
-        guard !phrases.isEmpty else { return }
+        guard reminding else { return }
         diagnostics.assistantStopped()
         display(SessionNote(.progress,String(localized:"Stopped. No more reminders.")))
     }
 
     private func askToContinue() {
-        guard !phrases.isEmpty else { return }
+        guard reminding else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard autoContinue.due(at:now,clear:streaming && !car && !checking && !touching && leftApp && issue == nil && feedback.pending == nil) else { return }
-        guard capture?.addPhrase(phrases[autoContinue.attempt%phrases.count]) == true else { diagnostics.continued(failed:true); return }
-        diagnostics.continued()
+        let attempt = autoContinue.attempt
+        let typed = typedReminder.types(attempt:attempt,voice:!phrases.isEmpty)
+        let sent: Bool
+        if typed {
+            let texts = KeepGoing.phrases
+            sent = send(typedReminder.event(texts[attempt%texts.count],at:now))
+        } else {
+            sent = !phrases.isEmpty && capture?.addPhrase(phrases[attempt%phrases.count]) == true
+        }
+        guard sent else { diagnostics.continued(failed:true); return }
+        diagnostics.continued(typed:typed)
         display(autoContinue.ignored
             ? SessionNote(.help,String(localized:"No response. Tell it to continue."))
             : SessionNote(.progress,String(localized:"Asked the assistant to keep going.")))
+    }
+
+    private func send(_ event: [String:Any]) -> Bool {
+        guard let data = try? JSONSerialization.data(withJSONObject:event) else { return false }
+        return channel?.sendData(RTCDataBuffer(data:data,isBinary:false)) == true
     }
 
     /// Compare the newest frame with the view the assistant relied on. The last button
@@ -1008,6 +1026,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             guard event["outcome"] as? String != "blocked" else { failure = .safetyBlocked; throw GlideError("OpenAI’s safety check blocked the last action and the session ended. Finish it yourself, then start another session.") }
             checking = false; return
         case "error":
+            if typedReminder.refuses(event,at:arrival) { diagnostics.typedReminder(accepted:false); return }
             diagnostics.serviceError(event,arrival:arrival)
             failure = .serviceError
             // The service hangs up right after this. Its own words may say how long to wait.
@@ -1024,7 +1043,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             let type = event["type"] as? String
             diagnostics.serverEvent(type)
             // The service has taken in something spoken.
-            if type == "input.accepted" { autoContinue.listened(at:arrival) }
+            if type == "input.accepted" {
+                if typedReminder.accepted(event) { diagnostics.typedReminder(accepted:true) }
+                else { autoContinue.listened(at:arrival) }
+            }
             return
         }
         var results = [[String:Any]]()
@@ -1078,7 +1100,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 if !handled { diagnostics.record(.feedback,allowed ? .unsupported : .paused,since:began,arrival:arrival) }
                 var result: [String:Any] = ["command_id":id,"status":handled ? "succeeded" : "failed",
                     "timestamp":Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)]
-                if !handled { result["code"] = "execution_failed" }
+                if !handled { result["code"] = (allowed ? GlideReport.Result.unsupported : .paused).code }
                 receipts[id] = result
                 results.append(result)
                 continue
@@ -1089,7 +1111,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 diagnostics.record(.ongoing,allowed ? .processed : .paused,since:began,arrival:arrival)
                 var result: [String:Any] = ["command_id":id,"status":allowed ? "succeeded" : "failed",
                     "timestamp":Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)]
-                if !allowed { result["code"] = "execution_failed" }
+                if !allowed { result["code"] = GlideReport.Result.paused.code }
                 receipts[id] = result
                 results.append(result)
                 continue
@@ -1242,7 +1264,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         unconfirmed = true
                         failedInputs += 1
                         receipt["status"] = "failed"
-                        receipt["code"] = "execution_failed"
+                        receipt["code"] = GlideReport.Result.deliveryFailed.code
                     }
                     navigated = true
                     lastAction = Date()
@@ -1438,7 +1460,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 // failure receipt without replaying input on a changed screen.
                 if issue != .oldView { failedInputs += 1 }
                 receipt["status"] = "failed"
-                receipt["code"] = "execution_failed"
+                receipt["code"] = issue.code
             }
             receipt["timestamp"] = Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)
             receipts[id] = receipt; results.append(receipt)

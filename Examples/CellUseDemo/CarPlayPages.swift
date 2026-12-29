@@ -142,8 +142,9 @@ import UIKit
             item(String(localized:"Approving actions"),approval == .full ? String(localized:"Full access") : String(localized:"Approve for me"),"checkmark.shield.fill",approval == .full ? .systemOrange : .systemBlue)
         ]
         var usage: [CPListItem] = []
-        if let windows = limits.usage?.windows {
-            usage = windows.map { window in
+        if let current = limits.usage {
+            if current.reached { usage.append(item(String(localized:"Limit reached"),nil,"exclamationmark.triangle.fill",.systemOrange)) }
+            usage += current.windows.map { window in
                 let reset = Date(timeIntervalSince1970:Double(window.reset_at)).formatted(.relative(presentation:.named))
                 let low = window.used_percent >= 80
                 return item(String(localized:"\(window.label) · \(window.remaining) left"),String(localized:"Resets \(reset)"),

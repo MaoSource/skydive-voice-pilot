@@ -18,6 +18,22 @@ struct GlideReport: Codable, Sendable {
         case accepted, processed, ended, paused, oldView, frameTimeout, screenChanged, safetyCheck
         case controlChanged, unreadable
         case inputUnavailable, invalidAction, unsupported, deliveryFailed, contextChanged
+
+        /// Tells the assistant why a command failed. The prompt explains these words. Only
+        /// a command that certainly did nothing may say so.
+        var code: String {
+            switch self {
+            case .oldView, .screenChanged: "screen_changed_look_again"
+            case .frameTimeout: "screen_not_updated"
+            case .paused: "screen_control_paused"
+            case .safetyCheck: "safety_check_pending"
+            case .inputUnavailable: "input_unavailable"
+            case .unsupported: "unsupported_action"
+            case .invalidAction: "invalid_action"
+            case .deliveryFailed, .contextChanged, .controlChanged, .unreadable: "not_confirmed_check_screen"
+            case .accepted, .processed, .ended: "execution_failed"
+            }
+        }
     }
     enum LinkPath: String, Codable {
         var blocksRepeat: Bool { self == .serviceUnavailable || self == .launchRejected }
@@ -74,6 +90,8 @@ struct GlideReport: Codable, Sendable {
     var startedAt: Date?
     var build: String?
     var usageChange: [AccountUsage.Change]?
+    /// Whether the service listed limits of Skydive's own.
+    var separateLimits: Bool?
     struct Performance: Codable {
         var rendered = 0, skipped = 0, renderMs = 0
         var batches = 0, frameWaitMs = 0, commandMs = 0, sleepMs = 0
@@ -98,6 +116,11 @@ struct GlideReport: Codable, Sendable {
         var effort: String?
         /// When Skydive asked the assistant to go on.
         var continuedAtMs: [Int]?
+        /// Those of them sent as typed messages, how many the service confirmed, and
+        /// whether it refused one.
+        var typedAtMs: [Int]?
+        var typedAccepted: Int?
+        var typedRefused: Bool?
         /// Start and length of each stretch of 8 seconds or more between two inputs.
         var quietMs: [[Int]]?
         /// When the assistant said that a long task was over.
@@ -142,6 +165,7 @@ struct GlideReport: Codable, Sendable {
             let snapshot = await meter.value
             guard !Task.isCancelled, report.connectionMs == nil else { return }
             baseline = snapshot
+            report.separateLimits = snapshot?.separate
         }
     }
 
@@ -315,7 +339,16 @@ struct GlideReport: Codable, Sendable {
         let earlier = report.performance?.stoppedAtMs ?? []
         report.performance?.stoppedAtMs = earlier + [elapsed]
     }
-    func continued(failed: Bool = false) {
+    func typedReminder(accepted: Bool) {
+        guard accepted else { report.performance?.typedRefused = true; return }
+        let count = report.performance?.typedAccepted ?? 0
+        report.performance?.typedAccepted = count+1
+    }
+    func continued(failed: Bool = false, typed: Bool = false) {
+        if typed {
+            let messages = report.performance?.typedAtMs ?? []
+            report.performance?.typedAtMs = messages + [elapsed]
+        }
         // -1 records that the phrase couldn't be made or sent.
         let at = failed ? -1 : elapsed
         let earlier = report.performance?.continuedAtMs ?? []

@@ -167,7 +167,7 @@ struct SessionVault {
     }
     func usage() async -> AccountUsage? {
         guard let current = session else { return nil }
-        var request = URLRequest(url:URL(string:"https://chatgpt.com/backend-api/wham/usage")!,
+        var request = URLRequest(url:URL(string:"https://chatgpt.com/backend-api/wham/usage?source=skydive")!,
                                  cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:6)
         request.setValue("Bearer " + current.access,forHTTPHeaderField:"Authorization")
         request.setValue(current.accountID,forHTTPHeaderField:"ChatGPT-Account-Id")
@@ -176,7 +176,7 @@ struct SessionVault {
               (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled,
               session?.access == current.access,
               let snapshot = try? JSONDecoder().decode(AccountUsage.self,from:data),
-              !snapshot.windows.isEmpty else { return nil }
+              !snapshot.windows.isEmpty || snapshot.reached else { return nil }
         return snapshot
     }
 
@@ -236,15 +236,16 @@ struct SessionVault {
         When several taps are needed on buttons that stay in place, such as the digits and signs on a calculator or a phone keypad, send all of those clicks at once without waiting for a new image between them. This client checks the screen before each one. If a result is failed, that tap and all later ones were not pressed: look at the new image and continue from there. Never do this for passwords, codes, or anything that sends, calls, pays, deletes, submits or confirms. Tap those on their own after checking a new image.
         """ : ""
         let going = UserDefaults.standard.bool(forKey:KeepGoing.key) ? """
-        The user turned on automatic reminders. If you go quiet during an ongoing request, this client says one of these in a synthetic voice: \(KeepGoing.phrases.map { "“\($0)”" }.joined(separator:" ")) It says them on the user's behalf, and they are directed at you. Treat each one exactly like the user saying continue: look at the current image and send the next action right away, without a reply. They never answer a question or approve anything, such as a purchase, a message or a deletion. Only ignore them if the user ended the request, the request is finished, or you are waiting for the user's answer.
+        The user turned on automatic reminders. If you go quiet during an ongoing request, this client sends one of these as a typed message or says it in a synthetic voice: \(KeepGoing.phrases.map { "“\($0)”" }.joined(separator:" ")) They come on the user's behalf and are directed at you. Treat each one exactly like the user saying continue: look at the current image and send the next action right away, without a reply. They never answer a question or approve anything, such as a purchase, a message or a deletion. Only ignore them if the user ended the request, the request is finished, or you are waiting for the user's answer.
         When an ongoing request starts or resumes, first send a single computer.text command with exactly [[skydive:ongoing]], then act. This client intercepts it on any screen, types nothing and turns the reminders on. Never send it for short requests. If a reminder comes while it is not your turn, go back to waiting and looking.
         When the user tells you to stop, or everything they asked for is finished, stop acting and send one computer.ink text1 reply: [done] Stopped. This is the one exception to the rule against sending [done]. Never send it for a pause between moves, after a turn or a played hand, or when a level or round ends and you are to keep playing.
         """ : ""
         let submit = """
         To send a typed message or submit a search, use this order: type the text, wait for a new image, check the recipient and text, then send a single computer.text command with exactly [[skydive:send]]. Do not tap anything between typing and sending. This client presses the Return key locally, which sends in QQ, WeChat, Messages and most other chat apps. Always use it before trying a Send button. The approval rules below apply to it.
-        If its result is failed, that command pressed nothing, usually because the screen was still updating. Wait for a new image and, if the text is still in the field, send [[skydive:send]] again.
+        If its result is failed, usually the screen was still updating and nothing was pressed. Wait for a new image and check whether the message was sent. Only if the text is still in the field, send [[skydive:send]] again.
         If its result is succeeded, check the next image. Once the message appears in the conversation, it is sent: stop. Only if the text is still in the field, tap the visible Send button once. Never retype a message that may have been sent.
         """
+        let codes = "A failed result carries a code. With screen_changed_look_again, screen_not_updated, screen_control_paused, safety_check_pending or input_unavailable, that command did nothing: look at the newest image and decide again. With unsupported_action or invalid_action, use another way. With not_confirmed_check_screen, it may have worked, so check the image before you repeat it. Handle these yourself without telling the user, unless they block the request."
         let carPlay = """
         You control the CarPlay screen of a car connected to an iPhone, at \(width)x\(height) pixels. Wait for the user's spoken instruction.
         Do nothing until the user speaks. Carry out the complete spoken request, including follow-up steps after opening an app.
@@ -266,6 +267,7 @@ struct SessionVault {
         Use one step at a time: magnitude 2 for a fine correction (8%), 8 for normal (25%), 20 for far (64%).
         On a map a drag moves the map. Use its on-screen buttons to zoom or recenter.
         After each tap, swipe or scroll wait for a new image and verify the change. Never queue input based on the old screen.
+        \(codes)
         If an app isn't on any page, or the same screen remains after two attempts, stop and say so with [help].
         Only send a computer.ink text1 reply when the user asked a question, explicitly asked you to say something, or when you hit a blocker or need a clarifying question (prefix issues and questions with [help], otherwise use plain text).
         NEVER send computer.ink or [done] to confirm or narrate actions the user can already see. Send one reply immediately, without extra waits.
@@ -313,6 +315,7 @@ struct SessionVault {
         Before scrolling, handle EVERY fully visible matching alarm that needs changing, in order, without centering rows.
         Tap one switch, verify its new state in the next image and immediately tap the next visible target. Do not scroll between visible targets.
         Skip already correct switches. Stop at the requested boundary. If an alarm is ambiguous, ask before changing it.
+        \(codes)
         After a stale tap, look again and continue with any remaining targets. Never repeat a switch tap without verifying its current state.
         Report a blocker once, then listen. A new spoken request supersedes a previous blocker. Do not repeat help or wait for a UI dismissal.
         Only for other apps or after a failed direct launch, first check the current screen, Home Screen and Dock for its visible icon and tap it directly. Otherwise use Home or show_desktop to leave the current app, then the spotlight hotkey

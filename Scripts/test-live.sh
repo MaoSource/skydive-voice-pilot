@@ -273,6 +273,14 @@ let usage = try JSONDecoder().decode(AccountUsage.self,from:Data(raw.replacingOc
 precondition(usage.changes(since:baseline).first?.points == 2)
 let reset = try JSONDecoder().decode(AccountUsage.self,from:Data(raw.replacingOccurrences(of:"12345",with:"56789").utf8))
 precondition(usage.changes(since:reset).isEmpty)
+// Skydive's own limits count, and never the shared ones in their place.
+func limits(_ json: String) throws -> AccountUsage { try JSONDecoder().decode(AccountUsage.self,from:Data(json.utf8)) }
+let own = try limits(#"{"rate_limit":{"primary_window":{"used_percent":0,"limit_window_seconds":18000,"reset_at":12345}},"skydive_rate_limit":{"limit_reached":true,"primary_window":{"used_percent":100,"limit_window_seconds":18000,"reset_at":12345}}}"#)
+precondition(own.separate && own.reached && own.windows.first?.used_percent == 100 && own.changes(since:baseline).isEmpty)
+precondition(!baseline.separate && !baseline.reached)
+let shared = try limits(#"{"skydive_rate_limit":null,"rate_limit":{"allowed":true}}"#)
+precondition(!shared.separate && !shared.reached)
+precondition((try? limits(#"{"skydive_rate_limit":{"primary_window":{"used_percent":"?"}},"rate_limit":{"allowed":true}}"#)) == nil)
 var swipeCursor = GlideCursor(width:720,height:1500)
 _ = try swipeCursor.decode(["type":"computer.move","x":36.0,"y":150.0])
 _ = try swipeCursor.contact(["type":"computer.drag"])
@@ -380,6 +388,19 @@ var thinker = AutoContinue()
 thinker.patience = 6
 thinker.began(at:0)
 precondition(!thinker.due(at:13,clear:true) && thinker.due(at:14,clear:true))
+// Typed and spoken reminders take turns, until the service refuses a typed one.
+var typed = TypedReminder()
+precondition(typed.types(attempt:0,voice:true) && !typed.types(attempt:1,voice:true) && typed.types(attempt:1,voice:false))
+precondition(!typed.refuses(["type":"error"],at:0) && !typed.accepted(["type":"input.accepted"]))
+let nudge = typed.event("Continue.",at:10), nudgeID = nudge["event_id"] as! String
+precondition(nudge["type"] as? String == "input.text.append" && nudge["source"] as? String == "typed" && nudge["submission_id"] is String)
+precondition(!typed.accepted(["type":"input.accepted","client_event_id":"other"]) && !typed.accepted(["type":"input.accepted"]))
+precondition(!typed.refuses(["type":"error","error":["code":"rate_limit_exceeded"]],at:10.1))
+precondition(!typed.refuses(["type":"error","error":["event_id":"other"]],at:10.1) && !typed.refuses(["type":"error"],at:14))
+precondition(typed.accepted(["type":"input.accepted","client_event_id":nudgeID]) && !typed.refuses(["type":"error"],at:10.5))
+let second = typed.event("Continue.",at:20)["event_id"] as! String
+precondition(typed.refuses(["type":"error","error":["event_id":second]],at:30) && typed.refused)
+precondition(!typed.types(attempt:0,voice:true) && !typed.types(attempt:0,voice:false))
 let ongoing: [String:Any] = ["type":"computer.text","text":"[[skydive:ongoing]]"]
 precondition(GlideCursor.requestsOngoing(ongoing) && !GlideCursor.permitsCarCommand(ongoing))
 for other in [["type":"computer.text","text":"[[skydive:ongoing]] now"],["type":"computer.ink","text":"[[skydive:ongoing]]"],["type":"computer.text","text":"ongoing"]] {

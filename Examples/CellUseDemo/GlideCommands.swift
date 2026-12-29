@@ -459,6 +459,37 @@ struct AutoContinue {
     }
 }
 
+/// A reminder sent as a typed message. The service confirms each one, unlike speech.
+/// Every other reminder is spoken, and all of them once a message was refused.
+struct TypedReminder {
+    private var id: String?
+    private var sent = -Double.infinity
+    private(set) var refused = false
+
+    func types(attempt: Int, voice: Bool) -> Bool { !refused && (!voice || attempt % 2 == 0) }
+
+    mutating func event(_ text: String, at now: Double) -> [String:Any] {
+        let id = UUID().uuidString
+        self.id = id; sent = now
+        return ["type":"input.text.append","event_id":id,"text":text,"source":"typed","submission_id":UUID().uuidString]
+    }
+    /// True if the service took in this message and not something the person said.
+    mutating func accepted(_ event: [String:Any]) -> Bool {
+        guard let id, event["client_event_id"] as? String == id else { return false }
+        self.id = nil
+        return true
+    }
+    /// An error about the message. It must not end a working session.
+    mutating func refuses(_ event: [String:Any], at time: Double) -> Bool {
+        guard let id, !SessionNote.rateLimited(event) else { return false }
+        let detail = event["error"] as? [String:Any]
+        let about = (detail?["event_id"] ?? detail?["client_event_id"] ?? event["client_event_id"]) as? String
+        guard about == id || (about == nil && (0..<3).contains(time-sent)) else { return false }
+        self.id = nil; refused = true
+        return true
+    }
+}
+
 // The assistant may send a run of taps, such as the digits of a number, before it has
 // seen the first one work. They all rely on the view before the first tap, so they may
 // go only while the screen still looks like that. One refusal ends the whole run.

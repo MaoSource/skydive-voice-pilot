@@ -171,6 +171,16 @@
         }
       }
     },
+    "Limit reached": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到上限"
+          }
+        }
+      }
+    },
     "Account usage": {
       "localizations": {
         "zh-Hans": {

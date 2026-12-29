@@ -592,6 +592,7 @@ private struct RunDetails: View {
                 if account.signedIn {
                     Section("Account usage") {
                         if let usage {
+                            if usage.reached { Label("Limit reached",systemImage:"exclamationmark.triangle").foregroundStyle(.orange) }
                             ForEach(usage.windows.indices,id:\.self) { i in
                                 let window = usage.windows[i]
                                 VStack(alignment:.leading,spacing:5) {

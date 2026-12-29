@@ -102,6 +102,14 @@ import Foundation
         precondition(timed.link?.blocksRepeat == false && timed.link?.needsVerification == true)
         precondition(!GlideReport.LinkPath.launchExpired.blocksRepeat)
         precondition(GlideReport.LinkPath.serviceUnavailable.blocksRepeat && GlideReport.LinkPath.launchRejected.blocksRepeat)
+        d.start(at:now)
+        d.continued(typed:true); d.typedReminder(accepted:true); d.continued(); d.typedReminder(accepted:false)
+        d.finish(.stopped)
+        let nudged = d.load()!.performance!
+        precondition(nudged.continuedAtMs?.count == 2 && nudged.typedAtMs?.count == 1 && nudged.typedAccepted == 1 && nudged.typedRefused == true)
+        // Only commands that certainly did nothing may tell the assistant so.
+        precondition(GlideReport.Result.oldView.code == "screen_changed_look_again" && GlideReport.Result.paused.code == "screen_control_paused")
+        precondition(GlideReport.Result.deliveryFailed.code == GlideReport.Result.contextChanged.code && GlideReport.Result.deliveryFailed.code == "not_confirmed_check_screen")
         try d.delete()
         precondition(d.history().isEmpty)
         precondition(d.load() == nil)
